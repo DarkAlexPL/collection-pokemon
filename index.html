@@ -131,6 +131,16 @@ h3{font-size:22px;margin-bottom:10px}
 .ck p{margin:0;font-size:14px;color:var(--mute)}
 .ck button{margin-top:10px;min-height:40px;padding:6px 14px;border-radius:10px;border:0;background:var(--red);color:#fff;font-weight:600}
 .save{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.addbox{margin:14px max(4vw,14px) 0;border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--soft);display:grid;gap:12px;animation:fade .3s both}
+.addbox h4{margin:0;font:700 18px Rubik}
+.addbox .f{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.addbox label{display:grid;gap:4px;font:500 13px Inter;color:var(--mute)}
+.addbox input,.addbox select{height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px;font-size:16px}
+.addbox .acts{display:flex;gap:8px;flex-wrap:wrap}
+.addbox .go,.addbtn{min-height:44px;padding:6px 16px;border-radius:10px;border:0;background:var(--red);color:#fff;font-weight:600}
+.del{position:absolute;top:6px;left:6px;width:30px;height:30px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:18px;line-height:1;display:grid;place-items:center;opacity:0;transition:opacity .2s;z-index:4}
+.slot:hover .del,.del:focus-visible{opacity:1}
+@media(hover:none){.del{opacity:.85}}
 .sync{display:grid;gap:10px;border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--soft);max-width:640px}
 .sync form{display:flex;flex-wrap:wrap;gap:8px}
 .sync input{flex:1 1 220px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px;font-size:16px}
@@ -261,6 +271,7 @@ function cardHTML(s, b, c, i, g, where) {
     </button>
     ${img ? `<button class="zoom" type="button" data-zoom="${esc(img)}" data-name="${esc(c[1])}" aria-label="Agrandir ${esc(c[1])}"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 11l4 4M5 7h4M7 5v4" stroke="currentColor" stroke-width="2"/></svg></button>` : ''}
     ${c[3] === '' ? '<span class="new">ajoutée</span>' : ''}
+    ${typeof c[4] === 'string' && c[4].startsWith('c:') ? `<button class="del" type="button" data-del="${esc(c[4].slice(2))}" aria-label="Retirer ${esc(c[1])}">×</button>` : ''}
     <div class="cap"><b>${esc(where ? where : c[1])}</b><span>${esc(c[0])}${b.total ? '/' + esc(b.total) : ''}</span></div></div>`;
 }
 
@@ -293,7 +304,8 @@ async function renderSeries() {
   $('#main').innerHTML = `<div class="view"><section class="band"><div>${logo ? `<img class="logo" alt="" src="${esc(logo)}.webp" onerror="this.remove()">` : ''}<h2>${esc(s.name)}</h2><p>${esc(g.label)}${s.year ? ' · ' + esc(s.year) : ''} · ${t.o} / ${t.n} cartes toutes variantes${s.added ? ' · série ajoutée' : ''}</p></div>${ring(t.o, t.n, 'série')}</section>
     <div class="tools"><div class="tabs">${s.blocks.map((x, i) => { const u = stats(s, i); return `<button class="tab" data-block="${i}" aria-pressed="${i === S.block}">${esc(x.label)}<i>${u.o}/${u.n}</i></button>`; }).join('')}</div>
     <div class="seg">${[['all', 'Toutes'], ['miss', 'Manquantes'], ['own', 'Possédées']].map(([k, l]) => `<button data-filter="${k}" aria-pressed="${S.filter === k}">${l}</button>`).join('')}</div>
-    <button class="ghost" id="copy" type="button">Copier les manquantes</button></div>
+    <button class="ghost" id="copy" type="button">Copier les manquantes</button>${CUSTOM_SERIES.includes(s.id) ? '<button class="addbtn" id="addOpen" type="button">＋ Ajouter une carte</button>' : ''}</div>
+    ${CUSTOM_SERIES.includes(s.id) && S.adding ? addForm(s) : ''}
     <div class="grid" id="grid">${list.length ? list.map((c, i) => cardHTML(s, b, c, i, g)).join('') : `<p class="empty">${S.filter === 'miss' ? 'Variante complète, bravo !' : 'Aucune carte ici pour l’instant.'}</p>`}</div></div>`;
   animateIn($('#main'));
   const want = S.series + '/' + S.block;
@@ -372,18 +384,21 @@ function renderSync() {
     ${SYNC.msg ? `<p style="margin:0;color:var(--mute)">${esc(SYNC.msg)}</p>` : ''}
     <div class="save"><button class="ghost" type="button" id="syncNow">Synchroniser maintenant</button><button class="ghost" type="button" id="logout">Se déconnecter</button></div>`;
 }
-function localPayload() { return {owned: over, added: store.get('added', [])}; }
+function localPayload() { return {owned: over, added: store.get('added', []), custom: store.get('custom', [])}; }
 function applyRemote(data) {
   if (!data || typeof data.owned !== 'object') return;
   Object.keys(over).forEach(k => delete over[k]); Object.assign(over, data.owned); store.set('owned', over);
   if (Array.isArray(data.added)) { store.set('added', data.added); mergeAdded(data.added); }
+  if (Array.isArray(data.custom)) { store.set('custom', data.custom); injectCustom(); }
 }
 function mergeInto(remote) {   // modifs locales non envoyées gagnent sur la version en ligne
   const merged = JSON.parse(JSON.stringify(remote.owned || {}));
   for (const [sid, o] of Object.entries(over)) merged[sid] = Object.assign(merged[sid] || {}, o);
   const ids = new Set((remote.added || []).map(x => x.id));
   const added = [...(remote.added || []), ...store.get('added', []).filter(x => !ids.has(x.id))];
-  return {owned: merged, added};
+  const cids = new Set((remote.custom || []).map(x => x.id));
+  const custom = [...(remote.custom || []), ...store.get('custom', []).filter(x => !cids.has(x.id))];
+  return {owned: merged, added, custom};
 }
 async function pull() {
   if (!SYNC.sb || !SYNC.user) return;
@@ -435,6 +450,41 @@ document.addEventListener('submit', async e => {
   setSync('off', error ? 'Impossible d’envoyer le lien : ' + (error.message || 'erreur') : `Lien envoyé à ${mail}. Ouvre-le sur cet appareil pour te connecter.`);
 });
 
+/* ---------- cartes ajoutées à la main (étrangères / fausses) ---------- */
+const CUSTOM_SERIES = ['cartes-etrangeres', 'fausses-cartes'];
+const LANGS = ['Anglais', 'Japonais', 'Allemand', 'Italien', 'Espagnol', 'Portugais', 'Coréen', 'Chinois', 'Néerlandais', 'Polonais', 'Russe', 'Thaï', 'Indonésien', 'Française'];
+function injectCustom() {
+  DATA.groups.forEach(g => g.series.forEach(s => s.blocks.forEach(b => { b.cards = b.cards.filter(c => !(typeof c[4] === 'string' && c[4].startsWith('c:'))); })));
+  store.get('custom', []).forEach(x => {
+    const [, s] = findSeries(x.s); if (!s) return; const b = s.blocks[x.b] || s.blocks[0];
+    b.cards.push([String(x.num || '—'), String(x.name), 1, [x.col, x.rar, x.lang].filter(Boolean).join(' · '), 'c:' + x.id]);
+  });
+}
+function addForm(s) {
+  const lang = s.id === 'cartes-etrangeres';
+  return `<form class="addbox" id="addCard" data-s="${esc(s.id)}"><h4>Ajouter une carte ${lang ? 'étrangère' : 'fausse'}</h4>
+    <div class="f"><label>Nom de la carte *<input name="name" required maxlength="80" placeholder="ex. Pikachu"></label>
+    <label>Numéro<input name="num" maxlength="20" placeholder="ex. 25/102"></label>
+    <label>Série / collection<input name="col" maxlength="60" placeholder="ex. EV 151"></label>
+    <label>Rareté<input name="rar" maxlength="30" placeholder="ex. Holo, C, V MAX"></label>
+    <label>Langue<select name="lang">${(lang ? LANGS.filter(l => l !== 'Française') : LANGS).map(l => `<option${(!lang && l === 'Française') ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label></div>
+    <div class="acts"><button class="go" type="submit">Ajouter à ma collection</button><button class="ghost" type="button" id="addCancel">Annuler</button></div></form>`;
+}
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'addCard') return; e.preventDefault();
+  const f = new FormData(e.target), name = String(f.get('name') || '').trim(); if (!name) return;
+  const x = {id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), s: e.target.dataset.s, b: 0, name,
+    num: String(f.get('num') || '').trim(), col: String(f.get('col') || '').trim(), rar: String(f.get('rar') || '').trim(), lang: String(f.get('lang') || '').trim()};
+  const list = store.get('custom', []); list.push(x); store.set('custom', list); markDirty();
+  injectCustom(); S.adding = false; S.filter = 'all'; render(); burstLast(); toast(`${name} ajoutée`);
+});
+function burstLast() { const cards = document.querySelectorAll('#grid .card'); const el = cards[cards.length - 1]; if (el) { el.scrollIntoView({block: 'center', behavior: 'smooth'}); el.classList.add('pop'); burst(el); } }
+function removeCustom(id) {
+  const list = store.get('custom', []), x = list.find(c => c.id === id); if (!x) return;
+  store.set('custom', list.filter(c => c.id !== id)); markDirty(); injectCustom(); render();
+  toast(`${x.name} retirée`, () => { const l = store.get('custom', []); l.push(x); store.set('custom', l); markDirty(); injectCustom(); render(); });
+}
+
 /* ---------- interactions ---------- */
 function burst(el) {
   const cols = ['#18b35a', '#ffd23f', '#e3350d', '#3aa0ff', '#ff5fd2'];
@@ -480,7 +530,7 @@ function lightbox(src, name) {
   d.addEventListener('click', e => { if (e.target === d || e.target.closest('button')) close(); });
   addEventListener('keydown', onKey); document.body.appendChild(d); d.querySelector('button').focus();
 }
-function go(id) { const [g] = findSeries(id); if (!g) return; S.era = g.id; S.series = id; S.block = 0; S.filter = 'all'; S.q = ''; $('#q').value = ''; try { history.replaceState(null, '', '#' + id); } catch (e) {} render(); scrollTo({top: 0, behavior: 'smooth'}); }
+function go(id) { const [g] = findSeries(id); if (!g) return; S.era = g.id; S.series = id; S.block = 0; S.filter = 'all'; S.adding = false; S.q = ''; $('#q').value = ''; try { history.replaceState(null, '', '#' + id); } catch (e) {} render(); scrollTo({top: 0, behavior: 'smooth'}); }
 
 document.addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t) return;
@@ -491,11 +541,14 @@ document.addEventListener('click', e => {
   if (t.dataset.block) { S.block = +t.dataset.block; return render(); }
   if (t.dataset.filter) { S.filter = t.dataset.filter; return render(); }
   if (t.dataset.zoom) return lightbox(t.dataset.zoom, t.dataset.name);
+  if (t.dataset.del) return removeCustom(t.dataset.del);
+  if (t.id === 'addOpen') { S.adding = !S.adding; render(); const i = document.querySelector('#addCard input'); if (i) i.focus(); return; }
+  if (t.id === 'addCancel') { S.adding = false; return render(); }
   if (t.dataset.add) return addSet(t.dataset.add);
   if (t.dataset.ignore) { const ig = store.get('ignored', []); ig.push(t.dataset.ignore); store.set('ignored', ig); t.closest('.ck').remove(); return; }
   if (t.classList.contains('card')) return toggle(t);
   if (t.id === 'tundo' && undo) { const u = undo; undo = null; $('#toast').classList.remove('on'); return u(); }
-  if (t.id === 'export') { const blob = new Blob([JSON.stringify({version: 1, date: new Date().toISOString(), owned: over, added: store.get('added', [])}, null, 1)], {type: 'application/json'});
+  if (t.id === 'export') { const blob = new Blob([JSON.stringify({version: 1, date: new Date().toISOString(), owned: over, added: store.get('added', []), custom: store.get('custom', [])}, null, 1)], {type: 'application/json'});
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `collection-pokemon-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); return; }
   if (t.id === 'import') return $('#file').click();
   if (t.id === 'syncNow') return pull();
@@ -509,6 +562,7 @@ $('#file').addEventListener('change', async e => {
   try { const d = JSON.parse(await f.text()); if (!d || typeof d.owned !== 'object') throw 0;
     Object.keys(over).forEach(k => delete over[k]); Object.assign(over, d.owned); store.set('owned', over);
     if (Array.isArray(d.added)) { store.set('added', d.added); mergeAdded(d.added); }
+    if (Array.isArray(d.custom)) { store.set('custom', d.custom); injectCustom(); }
     markDirty(); toast('Sauvegarde importée'); render(); } catch (er) { toast('Fichier de sauvegarde invalide'); }
   e.target.value = '';
 });
@@ -518,7 +572,7 @@ addEventListener('hashchange', () => { const h = location.hash.slice(1); if (/ac
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 fetch('data.json').then(r => r.json()).then(d => {
-  DATA = d; mergeAdded(store.get('added', []));
+  DATA = d; mergeAdded(store.get('added', [])); injectCustom();
   const h = decodeURIComponent(location.hash.slice(1)), [g] = h ? findSeries(h) : [null];
   if (g) { S.era = g.id; S.series = h; }
   render(); startSync();
