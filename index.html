@@ -131,6 +131,13 @@ h3{font-size:22px;margin-bottom:10px}
 .ck p{margin:0;font-size:14px;color:var(--mute)}
 .ck button{margin-top:10px;min-height:40px;padding:6px 14px;border-radius:10px;border:0;background:var(--red);color:#fff;font-weight:600}
 .save{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.sync{display:grid;gap:10px;border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--soft);max-width:640px}
+.sync form{display:flex;flex-wrap:wrap;gap:8px}
+.sync input{flex:1 1 220px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px;font-size:16px}
+.sync .go{min-height:44px;padding:6px 16px;border-radius:10px;border:0;background:var(--red);color:#fff;font-weight:600}
+.dot-s{display:inline-block;width:9px;height:9px;border-radius:50%;background:#18b35a;margin-right:6px;vertical-align:middle}
+.dot-s.off{background:#999}.dot-s.busy{background:#ffb300;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.3}}
 .note{margin:0 max(4vw,14px) 20px;font-size:13px;color:var(--mute)}
 .empty{grid-column:1/-1;text-align:center;color:var(--mute);padding:50px 0}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,160%);background:var(--ink);color:var(--bg);padding:10px 12px 10px 18px;border-radius:14px;display:flex;gap:12px;align-items:center;transition:transform .35s cubic-bezier(.2,1.3,.4,1);z-index:30;max-width:calc(100vw - 24px)}
@@ -162,6 +169,7 @@ h3{font-size:22px;margin-bottom:10px}
 <p class="note">Scans des cartes françaises : <a href="https://tcgdex.dev" rel="noopener">TCGdex</a>. Pokémon et les illustrations des cartes appartiennent à Nintendo, Creatures et GAME FREAK. Site personnel non officiel.</p>
 <div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="tundo" type="button">Annuler</button></div>
 <input type="file" id="file" accept="application/json" hidden>
+<script src="config.js"></script>
 <script>
 {
 const API = 'https://api.tcgdex.net/v2/fr';
@@ -267,9 +275,11 @@ function renderHome() {
     <section id="fresh" hidden><h3>Nouvelles séries disponibles</h3><div class="checks" id="freshList"></div></section>
     <section><h3>Progression par ère</h3><div class="rows">${DATA.groups.map(g => { const t = eraStats(g); return `<button class="row" data-era="${g.id}" style="--c:${g.color}"><span>${esc(g.label)}</span><div class="bar"><i data-w="${t.n ? Math.max(1.5, t.o / t.n * 100) : 0}%"></i></div><b>${t.o} / ${t.n}</b></button>`; }).join('')}</div></section>
     ${near.length ? `<section><h3>Les plus avancées</h3><div class="rows">${near.slice(0, 6).map(([p, g, s, t]) => `<button class="row" data-go="${esc(s.id)}" style="--c:${g.color}"><span>${esc(s.name)}</span><div class="bar"><i data-w="${p * 100}%"></i></div><b>${pct(t.o, t.n)}%</b></button>`).join('')}</div></section>` : ''}
+    <section id="syncSec"><h3>Synchronisation</h3><div class="sync" id="syncBox"></div></section>
     <section><h3>Sauvegarde</h3><div class="save"><button class="ghost" id="export" type="button">Exporter ma collection</button><button class="ghost" id="import" type="button">Importer une sauvegarde</button><span class="pc" style="color:var(--mute);font-size:14px">Ta collection est enregistrée dans ce navigateur. Exporte-la de temps en temps pour la garder ou la passer sur un autre appareil.</span></div></section>
     <section><h3>Vérification du tableur</h3><div class="checks">${(DATA.checks || []).map(k => `<div class="ck" style="--t:${col[k.type] || '#777'}"><em>${esc(k.type)}</em><strong>${esc(k.serie)}</strong><p>${esc(k.texte)}</p></div>`).join('')}</div></section></div>`;
   animateIn($('#main'));
+  renderSync();
   checkNewSets();
 }
 
@@ -334,13 +344,96 @@ async function addSet(id) {
     const rev = cards.filter(c => /^\d+$/.test(c[0]) && +c[0] <= official);
     if (rev.length) blocks.push({label: 'Reverse', total: tot, cards: rev.map(c => [...c])});
     const ser = {id: 'tcgdex-' + id, name: String(d.name || id), year: String(d.releaseDate || '').slice(0, 4), tx: [id], added: true, blocks, group: SERIE_TO_GROUP[d.serie && d.serie.id] || 'me'};
-    const added = store.get('added', []); added.push(ser); store.set('added', added);
+    const added = store.get('added', []); added.push(ser); store.set('added', added); markDirty();
     mergeAdded([ser]); go(ser.id); confetti(); toast(`${ser.name} ajoutée à ta collection`);
   } catch (e) { toast('Impossible de récupérer cette série pour le moment.'); }
 }
 function mergeAdded(list) {
   list.forEach(ser => { if (findSeries(ser.id)[1]) return; const g = DATA.groups.find(x => x.id === ser.group) || DATA.groups.find(x => x.id === 'me'); g.series.push(ser); });
 }
+
+/* ---------- synchronisation en ligne (Supabase) ---------- */
+const CFG = window.SYNC_CONFIG || {};
+const SYNC = {on: !!(CFG.url && CFG.anonKey), sb: null, user: null, state: 'off', msg: ''};
+let pushT = null;
+function setSync(state, msg) { SYNC.state = state; SYNC.msg = msg || ''; renderSync(); }
+function renderSync() {
+  const box = $('#syncBox'); if (!box) return;
+  if (!SYNC.on) { $('#syncSec').hidden = true; return; }
+  if (!SYNC.sb) { box.innerHTML = '<p style="margin:0">Connexion au service de synchronisation…</p>'; return; }
+  if (!SYNC.user) {
+    box.innerHTML = `<p style="margin:0">Connecte-toi avec ton e-mail pour retrouver ta collection sur ton téléphone et ton ordinateur. Tu recevras un lien de connexion, sans mot de passe.</p>
+      <form id="login"><input id="mail" type="email" required autocomplete="email" placeholder="ton@email.fr" aria-label="Adresse e-mail"><button class="go" type="submit">Recevoir le lien</button></form>
+      ${SYNC.msg ? `<p style="margin:0;color:var(--mute)">${esc(SYNC.msg)}</p>` : ''}`;
+    return;
+  }
+  const cls = SYNC.state === 'ok' ? '' : SYNC.state === 'busy' ? 'busy' : 'off';
+  box.innerHTML = `<p style="margin:0"><span class="dot-s ${cls}"></span>${SYNC.state === 'ok' ? 'Collection synchronisée' : SYNC.state === 'busy' ? 'Synchronisation…' : 'Pas synchronisée pour l’instant'} · ${esc(SYNC.user.email || '')}</p>
+    ${SYNC.msg ? `<p style="margin:0;color:var(--mute)">${esc(SYNC.msg)}</p>` : ''}
+    <div class="save"><button class="ghost" type="button" id="syncNow">Synchroniser maintenant</button><button class="ghost" type="button" id="logout">Se déconnecter</button></div>`;
+}
+function localPayload() { return {owned: over, added: store.get('added', [])}; }
+function applyRemote(data) {
+  if (!data || typeof data.owned !== 'object') return;
+  Object.keys(over).forEach(k => delete over[k]); Object.assign(over, data.owned); store.set('owned', over);
+  if (Array.isArray(data.added)) { store.set('added', data.added); mergeAdded(data.added); }
+}
+function mergeInto(remote) {   // modifs locales non envoyées gagnent sur la version en ligne
+  const merged = JSON.parse(JSON.stringify(remote.owned || {}));
+  for (const [sid, o] of Object.entries(over)) merged[sid] = Object.assign(merged[sid] || {}, o);
+  const ids = new Set((remote.added || []).map(x => x.id));
+  const added = [...(remote.added || []), ...store.get('added', []).filter(x => !ids.has(x.id))];
+  return {owned: merged, added};
+}
+async function pull() {
+  if (!SYNC.sb || !SYNC.user) return;
+  setSync('busy');
+  try {
+    const {data, error} = await SYNC.sb.from('collections').select('data,updated_at').eq('user_id', SYNC.user.id).maybeSingle();
+    if (error) throw error;
+    const dirty = store.get('dirty', false), last = store.get('lastSync', '');
+    if (!data) { await push(true); return; }
+    if (dirty) { applyRemote(mergeInto(data.data)); await push(true); }
+    else if (data.updated_at !== last) { applyRemote(data.data); store.set('lastSync', data.updated_at); setSync('ok'); }
+    else setSync('ok');
+    render();
+  } catch (e) { setSync('err', 'Synchronisation impossible pour le moment, tes changements sont gardés sur cet appareil.'); }
+}
+async function push(now) {
+  if (!SYNC.sb || !SYNC.user) return;
+  clearTimeout(pushT);
+  const run = async () => {
+    setSync('busy');
+    try {
+      const updated_at = new Date().toISOString();
+      const {error} = await SYNC.sb.from('collections').upsert({user_id: SYNC.user.id, data: localPayload(), updated_at});
+      if (error) throw error;
+      store.set('dirty', false); store.set('lastSync', updated_at); setSync('ok');
+    } catch (e) { setSync('err', 'Envoi impossible pour le moment, je réessaierai.'); pushT = setTimeout(() => push(), 15000); }
+  };
+  if (now) return run(); pushT = setTimeout(run, 1500);
+}
+function markDirty() { store.set('dirty', true); if (SYNC.user) push(); }
+async function startSync() {
+  if (!SYNC.on) return;
+  try {
+    await new Promise((ok, ko) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js'; sc.onload = ok; sc.onerror = ko; document.head.appendChild(sc); });
+    SYNC.sb = window.supabase.createClient(CFG.url, CFG.anonKey, {auth: {persistSession: true, detectSessionInUrl: true, flowType: 'implicit'}});
+    const {data} = await SYNC.sb.auth.getSession();
+    SYNC.user = data.session ? data.session.user : null;
+    if (/access_token|error_description/.test(location.hash)) try { history.replaceState(null, '', location.pathname + '#accueil'); } catch (e) {}
+    SYNC.sb.auth.onAuthStateChange((ev, session) => { const u = session ? session.user : null; const changed = (u && u.id) !== (SYNC.user && SYNC.user.id); SYNC.user = u; if (changed) { renderSync(); if (u) pull(); } });
+    renderSync(); if (SYNC.user) pull();
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pull(); });
+  } catch (e) { SYNC.on = true; SYNC.sb = null; const box = $('#syncBox'); if (box) box.innerHTML = '<p style="margin:0">Service de synchronisation injoignable (hors connexion ?). Tes coches restent enregistrées sur cet appareil.</p>'; }
+}
+document.addEventListener('submit', async e => {
+  if (e.target.id !== 'login') return; e.preventDefault();
+  const mail = $('#mail').value.trim(); if (!mail || !SYNC.sb) return;
+  setSync('off', 'Envoi du lien…');
+  const {error} = await SYNC.sb.auth.signInWithOtp({email: mail, options: {emailRedirectTo: location.origin + location.pathname}});
+  setSync('off', error ? 'Impossible d’envoyer le lien : ' + (error.message || 'erreur') : `Lien envoyé à ${mail}. Ouvre-le sur cet appareil pour te connecter.`);
+});
 
 /* ---------- interactions ---------- */
 function burst(el) {
@@ -360,6 +453,7 @@ function setOwned(s, b, c, val) {
   const o = over[s.id] || (over[s.id] = {}); const k = key(b, c);
   if (!!c[2] === val) delete o[k]; else o[k] = val ? 1 : 0;
   if (!store.set('owned', over)) toast('Sauvegarde impossible dans ce navigateur : exporte ta collection.');
+  markDirty();
 }
 function toggle(el) {
   const [, s] = findSeries(el.dataset.s), bi = +el.dataset.b, b = s.blocks[bi], c = b.cards[+el.dataset.c];
@@ -404,6 +498,8 @@ document.addEventListener('click', e => {
   if (t.id === 'export') { const blob = new Blob([JSON.stringify({version: 1, date: new Date().toISOString(), owned: over, added: store.get('added', [])}, null, 1)], {type: 'application/json'});
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `collection-pokemon-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); return; }
   if (t.id === 'import') return $('#file').click();
+  if (t.id === 'syncNow') return pull();
+  if (t.id === 'logout') { SYNC.sb && SYNC.sb.auth.signOut(); SYNC.user = null; renderSync(); return; }
   if (t.id === 'copy') { const [, s] = findSeries(S.series), b = s.blocks[S.block];
     const txt = `${s.name} – ${b.label} : cartes manquantes\n` + b.cards.filter(c => !owned(s, b, c)).map(c => `${c[0]}${b.total ? '/' + b.total : ''} ${c[1]}`).join('\n');
     navigator.clipboard.writeText(txt).then(() => toast('Liste copiée')).catch(() => toast('Copie impossible ici')); }
@@ -413,19 +509,19 @@ $('#file').addEventListener('change', async e => {
   try { const d = JSON.parse(await f.text()); if (!d || typeof d.owned !== 'object') throw 0;
     Object.keys(over).forEach(k => delete over[k]); Object.assign(over, d.owned); store.set('owned', over);
     if (Array.isArray(d.added)) { store.set('added', d.added); mergeAdded(d.added); }
-    toast('Sauvegarde importée'); render(); } catch (er) { toast('Fichier de sauvegarde invalide'); }
+    markDirty(); toast('Sauvegarde importée'); render(); } catch (er) { toast('Fichier de sauvegarde invalide'); }
   e.target.value = '';
 });
 let qt = null;
 $('#q').addEventListener('input', e => { clearTimeout(qt); qt = setTimeout(() => { S.q = e.target.value; render(); }, 180); });
-addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== S.series) { const [g] = findSeries(h); if (g) go(h); } });
+addEventListener('hashchange', () => { const h = location.hash.slice(1); if (/access_token/.test(h)) return; if (h && h !== S.series) { const [g] = findSeries(h); if (g) go(h); } });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 fetch('data.json').then(r => r.json()).then(d => {
   DATA = d; mergeAdded(store.get('added', []));
   const h = decodeURIComponent(location.hash.slice(1)), [g] = h ? findSeries(h) : [null];
   if (g) { S.era = g.id; S.series = h; }
-  render();
+  render(); startSync();
 }).catch(() => { $('#main').innerHTML = '<p class="empty">Impossible de charger la collection.</p>'; });
 }
 </script>
