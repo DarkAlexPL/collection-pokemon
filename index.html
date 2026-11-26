@@ -215,7 +215,8 @@ async function loadSet(id) {
   const cached = store.get('set:' + id, null);
   if (cached && Date.now() - cached.t < 7 * 864e5) return imgs[id] = cached;
   try {
-    const r = await fetch(`${API}/sets/${encodeURIComponent(id)}`); if (!r.ok) throw 0;
+    const [lang, sid] = id.includes(':') ? id.split(':') : ['fr', id];
+    const r = await fetch(`https://api.tcgdex.net/v2/${lang}/sets/${encodeURIComponent(sid)}`); if (!r.ok) throw 0;
     const d = await r.json(), map = {};
     (d.cards || []).forEach(c => { if (c.image && /^https:\/\//.test(c.image)) map[norm(c.localId)] = c.image; });
     imgs[id] = {map, logo: /^https:\/\//.test(d.logo || '') ? d.logo : '', t: Date.now(), ok: true};
