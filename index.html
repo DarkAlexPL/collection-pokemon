@@ -89,6 +89,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-of
 @keyframes shine{to{background-position:-250% 0}}
 .tag{position:absolute;left:6px;bottom:6px;font:700 10px Rubik;padding:2px 7px;border-radius:6px;background:rgba(0,0,0,.72);color:#fff;z-index:2;pointer-events:none}
 .tag.ball{background:#d8263a}.tag.master{background:#7b2fd6}.tag.rev{background:#1d6fe0}.tag.holo{background:linear-gradient(90deg,#ff4fb3,#3fd6ff)}.tag.ed1{background:#111}
+.card.rep{cursor:default}
 .card.own .face{filter:grayscale(1) brightness(.9) contrast(.95)}
 .stamp{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;opacity:0;z-index:3}
 .stamp svg{width:52%;filter:drop-shadow(0 6px 10px rgba(0,0,0,.4))}
@@ -195,13 +196,16 @@ const over = store.get('owned', {});
 const imgs = {};            // tcgdex set id -> {map:{norm:imageBase}, logo, ok}
 let undo = null, tt = null;
 
+const REPERTOIRE = ['cartes-etrangeres', 'fausses-cartes'];
+const isRep = s => REPERTOIRE.includes(s.id);
 const key = (b, c) => b.label + '|' + c[0] + '|' + c[1];
 const owned = (s, b, c) => { const o = over[s.id]; const k = key(b, c); return o && k in o ? !!o[k] : !!c[2]; };
 const norm = n => { const m = String(n).toUpperCase().replace(/\s/g, '').match(/^([A-Z]*)0*(\d+)([A-Z]?)$/); return m ? m[1] + (+m[2]) + m[3] : String(n).toUpperCase(); };
 const tagOf = l => /Master/i.test(l) ? ['master', 'Master Ball'] : /ball/i.test(l) ? ['ball', 'Pokéball'] : /Reverse/i.test(l) ? ['rev', 'Reverse'] : /Holo|Miroir|chromatique/i.test(l) ? ['holo', l.replace('Holo logo', 'Holo logo')] : /Édition 1/.test(l) ? ['ed1', 'Édition 1'] : null;
 const vclass = l => /Reverse|ball/i.test(l) ? 'v-reverse' : /Holo|Miroir|chromatique/i.test(l) ? 'v-holo' : '';
 function stats(s, bi) { let n = 0, o = 0; s.blocks.forEach((b, i) => { if (bi != null && i !== bi) return; b.cards.forEach(c => { n++; if (owned(s, b, c)) o++; }); }); return {n, o, p: n ? o / n : 0}; }
-const eraStats = g => g.series.reduce((a, s) => { const t = stats(s); a.n += t.n; a.o += t.o; return a; }, {n: 0, o: 0});
+const eraStats = g => g.series.reduce((a, s) => { if (isRep(s)) return a; const t = stats(s); a.n += t.n; a.o += t.o; return a; }, {n: 0, o: 0});
+const repCount = () => DATA.groups.reduce((a, g) => a + g.series.filter(isRep).reduce((x, s) => x + stats(s).n, 0), 0);
 const pct = (o, n) => n ? (o / n * 100 >= 99.5 && o < n ? 99 : Math.round(o / n * 100)) : 0;
 const findSeries = id => { for (const g of DATA.groups) for (const s of g.series) if (s.id === id) return [g, s]; return [null, null]; };
 
@@ -250,21 +254,21 @@ function animateIn(root) {
 
 function renderEras() {
   const tot = DATA.groups.reduce((a, g) => { const t = eraStats(g); a.n += t.n; a.o += t.o; return a; }, {n: 0, o: 0});
-  $('#sub').textContent = `${tot.o.toLocaleString('fr-FR')} cartes possédées sur ${tot.n.toLocaleString('fr-FR')} · ${DATA.groups.reduce((a, g) => a + g.series.length, 0)} séries`;
+  $('#sub').textContent = `${tot.o.toLocaleString('fr-FR')} cartes françaises possédées sur ${tot.n.toLocaleString('fr-FR')} · ${repCount()} au répertoire`;
   $('#eras').innerHTML = `<button class="chip" style="--c:#e3350d;--ci:#fff" data-era="home" aria-pressed="${S.era === 'home'}"><span class="dot"></span>Accueil</button>` +
-    DATA.groups.map(g => { const t = eraStats(g); return `<button class="chip" style="--c:${g.color};--ci:${ink(g.color)}" data-era="${g.id}" aria-pressed="${S.era === g.id}"><span class="dot"></span>${esc(g.label)}<span class="pc">${pct(t.o, t.n)}%</span></button>`; }).join('');
+    DATA.groups.map(g => { const t = eraStats(g); return `<button class="chip" style="--c:${g.color};--ci:${ink(g.color)}" data-era="${g.id}" aria-pressed="${S.era === g.id}"><span class="dot"></span>${esc(g.label)}${t.n ? `<span class="pc">${pct(t.o, t.n)}%</span>` : ''}</button>`; }).join('');
   const g = DATA.groups.find(x => x.id === S.era);
   $('#series').hidden = !g;
-  if (g) $('#series').innerHTML = g.series.map(s => { const t = stats(s); return `<button class="chip ${t.n && t.o === t.n ? 'done' : ''}" style="--c:${g.color};--ci:${ink(g.color)}" data-series="${esc(s.id)}" aria-pressed="${S.series === s.id}">${esc(s.name)}${s.year ? ' <span class="pc">' + esc(s.year) + '</span>' : ''}<span class="pc">${t.o}/${t.n}</span></button>`; }).join('');
+  if (g) $('#series').innerHTML = g.series.map(s => { const t = stats(s); return `<button class="chip ${!isRep(s) && t.n && t.o === t.n ? 'done' : ''}" style="--c:${g.color};--ci:${ink(g.color)}" data-series="${esc(s.id)}" aria-pressed="${S.series === s.id}">${esc(s.name)}${s.year ? ' <span class="pc">' + esc(s.year) + '</span>' : ''}<span class="pc">${isRep(s) ? t.n + ' cartes' : t.o + '/' + t.n}</span></button>`; }).join('');
   const act = $('#series [aria-pressed=true]'); if (act) act.scrollIntoView({block: 'nearest', inline: 'center'});
 }
 
 function cardHTML(s, b, c, i, g, where) {
-  const own = owned(s, b, c), img = imageFor(s, b, c), t = tagOf(b.label), first = (c[1] || '?').trim()[0] || '?';
+  const own = !isRep(s) && owned(s, b, c), img = imageFor(s, b, c), t = tagOf(b.label), first = (c[1] || '?').trim()[0] || '?';
   const label = `${c[1]} n°${c[0]}, ${b.label}${own ? ', possédée' : ''}`;
   return `<div class="slot" style="--i:${Math.min(i, 40)}">
-    <button class="card ${vclass(b.label)} ${own ? 'own' : ''}" style="--c:${g.color}" data-s="${esc(s.id)}" data-b="${s.blocks.indexOf(b)}" data-c="${b.cards.indexOf(c)}" aria-pressed="${own}" aria-label="${esc(label)}">
-      <div class="face ${img ? 'hasimg' : ''}"><div class="drawn"><span class="num">${esc(c[0])}${b.total ? '/' + esc(b.total) : ''}</span><span class="art">${esc(first)}</span><span class="nm">${esc(c[1])}</span><small>${esc(c[3] || b.label)}</small></div>
+    <button class="card ${vclass(b.label)} ${own ? 'own' : ''} ${isRep(s) ? 'rep' : ''}" style="--c:${g.color}" data-s="${esc(s.id)}" data-b="${s.blocks.indexOf(b)}" data-c="${b.cards.indexOf(c)}" aria-pressed="${own}" aria-label="${esc(label)}">
+      <div class="face ${img ? 'hasimg' : ''}"><div class="drawn"><span class="num">${esc(c[0])}${b.total && !isRep(s) ? '/' + esc(b.total) : ''}</span><span class="art">${esc(first)}</span><span class="nm">${esc(c[1])}</span><small>${esc(c[3] || b.label)}</small></div>
       ${img ? `<img loading="lazy" decoding="async" alt="" src="${esc(img)}/low.webp" onload="this.classList.add('ok')" onerror="this.parentNode.classList.remove('hasimg');this.remove()">` : ''}</div>
       ${t ? `<span class="tag ${t[0]}">${esc(t[1])}</span>` : ''}
       <div class="stamp"><svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="27"/><path d="M17 31l9 9 17-19"/></svg></div>
@@ -272,19 +276,19 @@ function cardHTML(s, b, c, i, g, where) {
     ${img ? `<button class="zoom" type="button" data-zoom="${esc(img)}" data-name="${esc(c[1])}" aria-label="Agrandir ${esc(c[1])}"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 11l4 4M5 7h4M7 5v4" stroke="currentColor" stroke-width="2"/></svg></button>` : ''}
     ${c[3] === '' ? '<span class="new">ajoutée</span>' : ''}
     ${typeof c[4] === 'string' && c[4].startsWith('c:') ? `<button class="del" type="button" data-del="${esc(c[4].slice(2))}" aria-label="Retirer ${esc(c[1])}">×</button>` : ''}
-    <div class="cap"><b>${esc(where ? where : c[1])}</b><span>${esc(c[0])}${b.total ? '/' + esc(b.total) : ''}</span></div></div>`;
+    <div class="cap"><b>${esc(where ? where : c[1])}</b><span>${esc(c[0])}${b.total && !isRep(s) ? '/' + esc(b.total) : ''}</span></div></div>`;
 }
 
 function renderHome() {
   const tot = DATA.groups.reduce((a, g) => { const t = eraStats(g); a.n += t.n; a.o += t.o; return a; }, {n: 0, o: 0});
   const near = [];
-  DATA.groups.forEach(g => g.series.forEach(s => { const t = stats(s); if (t.o && t.o < t.n) near.push([t.p, g, s, t]); }));
+  DATA.groups.forEach(g => g.series.forEach(s => { if (isRep(s)) return; const t = stats(s); if (t.o && t.o < t.n) near.push([t.p, g, s, t]); }));
   near.sort((a, b) => b[0] - a[0]);
   const col = {'corrigé': '#e07b00', 'ajouté': '#18b35a', 'à vérifier': '#c62828', 'ok': '#5b5bd6', 'nouveau': '#e3350d'};
   $('#main').innerHTML = `<div class="home view">
-    <section class="hero">${ring(tot.o, tot.n, 'complété')}<div><h2>${tot.o.toLocaleString('fr-FR')} cartes dans ton classeur</h2><p>Sur ${tot.n.toLocaleString('fr-FR')} cartes françaises suivies, toutes variantes comprises. Touche une carte pour la valider, la loupe pour la voir en grand.</p></div></section>
+    <section class="hero">${ring(tot.o, tot.n, 'complété')}<div><h2>${tot.o.toLocaleString('fr-FR')} cartes dans ton classeur</h2><p>Sur ${tot.n.toLocaleString('fr-FR')} cartes françaises suivies, toutes variantes comprises. Touche une carte pour la valider, la loupe pour la voir en grand. Plus ${repCount()} cartes dans ton répertoire d’étrangères et de fausses.</p></div></section>
     <section id="fresh" hidden><h3>Nouvelles séries disponibles</h3><div class="checks" id="freshList"></div></section>
-    <section><h3>Progression par ère</h3><div class="rows">${DATA.groups.map(g => { const t = eraStats(g); return `<button class="row" data-era="${g.id}" style="--c:${g.color}"><span>${esc(g.label)}</span><div class="bar"><i data-w="${t.n ? Math.max(1.5, t.o / t.n * 100) : 0}%"></i></div><b>${t.o} / ${t.n}</b></button>`; }).join('')}</div></section>
+    <section><h3>Progression par ère</h3><div class="rows">${DATA.groups.map(g => { const t = eraStats(g); if (!t.n) return ''; return `<button class="row" data-era="${g.id}" style="--c:${g.color}"><span>${esc(g.label)}</span><div class="bar"><i data-w="${t.n ? Math.max(1.5, t.o / t.n * 100) : 0}%"></i></div><b>${t.o} / ${t.n}</b></button>`; }).join('')}</div></section>
     ${near.length ? `<section><h3>Les plus avancées</h3><div class="rows">${near.slice(0, 6).map(([p, g, s, t]) => `<button class="row" data-go="${esc(s.id)}" style="--c:${g.color}"><span>${esc(s.name)}</span><div class="bar"><i data-w="${p * 100}%"></i></div><b>${pct(t.o, t.n)}%</b></button>`).join('')}</div></section>` : ''}
     <section id="syncSec"><h3>Synchronisation</h3><div class="sync" id="syncBox"></div></section>
     <section><h3>Sauvegarde</h3><div class="save"><button class="ghost" id="export" type="button">Exporter ma collection</button><button class="ghost" id="import" type="button">Importer une sauvegarde</button><span class="pc" style="color:var(--mute);font-size:14px">Ta collection est enregistrée dans ce navigateur. Exporte-la de temps en temps pour la garder ou la passer sur un autre appareil.</span></div></section>
@@ -299,12 +303,13 @@ async function renderSeries() {
   if (S.block >= s.blocks.length) S.block = 0;
   document.documentElement.style.setProperty('--era', g.color); document.documentElement.style.setProperty('--eraInk', ink(g.color));
   const b = s.blocks[S.block], t = stats(s);
-  const list = b.cards.filter(c => S.filter === 'all' || (S.filter === 'own') === owned(s, b, c));
+  const list = b.cards.filter(c => isRep(s) || S.filter === 'all' || (S.filter === 'own') === owned(s, b, c));
   const logo = (s.tx || []).map(id => imgs[id] && imgs[id].logo).find(Boolean);
-  $('#main').innerHTML = `<div class="view"><section class="band"><div>${logo ? `<img class="logo" alt="" src="${esc(logo)}.webp" onerror="this.remove()">` : ''}<h2>${esc(s.name)}</h2><p>${esc(g.label)}${s.year ? ' · ' + esc(s.year) : ''} · ${t.o} / ${t.n} cartes toutes variantes${s.added ? ' · série ajoutée' : ''}</p></div>${ring(t.o, t.n, 'série')}</section>
-    <div class="tools"><div class="tabs">${s.blocks.map((x, i) => { const u = stats(s, i); return `<button class="tab" data-block="${i}" aria-pressed="${i === S.block}">${esc(x.label)}<i>${u.o}/${u.n}</i></button>`; }).join('')}</div>
+  const rep = isRep(s);
+  $('#main').innerHTML = `<div class="view"><section class="band"><div>${logo ? `<img class="logo" alt="" src="${esc(logo)}.webp" onerror="this.remove()">` : ''}<h2>${esc(s.name)}</h2><p>${rep ? `Répertoire · ${t.n} carte${t.n > 1 ? 's' : ''} · ${s.id === 'fausses-cartes' ? 'les contrefaçons que tu as repérées' : 'tes cartes en langue étrangère'}` : `${esc(g.label)}${s.year ? ' · ' + esc(s.year) : ''} · ${t.o} / ${t.n} cartes toutes variantes${s.added ? ' · série ajoutée' : ''}`}</p></div>${rep ? `<div class="ring"><b><span>${t.n}<small>cartes</small></span></b></div>` : ring(t.o, t.n, 'série')}</section>
+    <div class="tools">${rep ? '' : `<div class="tabs">${s.blocks.map((x, i) => { const u = stats(s, i); return `<button class="tab" data-block="${i}" aria-pressed="${i === S.block}">${esc(x.label)}<i>${u.o}/${u.n}</i></button>`; }).join('')}</div>
     <div class="seg">${[['all', 'Toutes'], ['miss', 'Manquantes'], ['own', 'Possédées']].map(([k, l]) => `<button data-filter="${k}" aria-pressed="${S.filter === k}">${l}</button>`).join('')}</div>
-    <button class="ghost" id="copy" type="button">Copier les manquantes</button>${CUSTOM_SERIES.includes(s.id) ? '<button class="addbtn" id="addOpen" type="button">＋ Ajouter une carte</button>' : ''}</div>
+    <button class="ghost" id="copy" type="button">Copier les manquantes</button>`}${CUSTOM_SERIES.includes(s.id) ? '<button class="addbtn" id="addOpen" type="button">＋ Ajouter une carte</button>' : ''}</div>
     ${CUSTOM_SERIES.includes(s.id) && S.adding ? addForm(s) : ''}
     <div class="grid" id="grid">${list.length ? list.map((c, i) => cardHTML(s, b, c, i, g)).join('') : `<p class="empty">${S.filter === 'miss' ? 'Variante complète, bravo !' : 'Aucune carte ici pour l’instant.'}</p>`}</div></div>`;
   animateIn($('#main'));
@@ -546,7 +551,7 @@ document.addEventListener('click', e => {
   if (t.id === 'addCancel') { S.adding = false; return render(); }
   if (t.dataset.add) return addSet(t.dataset.add);
   if (t.dataset.ignore) { const ig = store.get('ignored', []); ig.push(t.dataset.ignore); store.set('ignored', ig); t.closest('.ck').remove(); return; }
-  if (t.classList.contains('card')) return toggle(t);
+  if (t.classList.contains('card')) { if (t.classList.contains('rep')) return; return toggle(t); }
   if (t.id === 'tundo' && undo) { const u = undo; undo = null; $('#toast').classList.remove('on'); return u(); }
   if (t.id === 'export') { const blob = new Blob([JSON.stringify({version: 1, date: new Date().toISOString(), owned: over, added: store.get('added', []), custom: store.get('custom', [])}, null, 1)], {type: 'application/json'});
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `collection-pokemon-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); return; }
