@@ -1,5 +1,5 @@
 // Service worker : appli installable + hors connexion
-const CORE = 'collection-core-v16', SCANS = 'collection-scans-v1';
+const CORE = 'collection-core-v17', SCANS = 'collection-scans-v1';
 const FILES = ['./', './index.html', './data.json', './manifest.webmanifest', './config.js', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CORE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => ![CORE, SCANS].includes(k)).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -21,7 +21,7 @@ self.addEventListener('fetch', e => {
     return;
   }
   // Scans Poképédia : cache d'abord
-  if (url.hostname === 'www.pokepedia.fr' && url.pathname.startsWith('/images/')) {
+  if ((url.hostname === 'www.pokepedia.fr' && url.pathname.startsWith('/images/')) || (url.hostname === 'www.pokemon-card.com' && url.pathname.startsWith('/assets/images/card_images/'))) {
     e.respondWith(caches.open(SCANS).then(async c => (await c.match(e.request)) || fetch(e.request).then(r => { if (r.ok || r.type === 'opaque') c.put(e.request, r.clone()); return r; })));
     return;
   }
