@@ -182,8 +182,8 @@ button:active{transform:scale(.96)}
 .face img.ok{animation:reveal .6s cubic-bezier(.2,.8,.2,1)}
 @keyframes reveal{from{opacity:0;transform:perspective(600px) rotateY(-70deg) scale(.9)}to{opacity:1;transform:none}}
 .band h2.ttl{display:flex;align-items:center;gap:.4em;flex-wrap:wrap}
-.sym{display:inline-grid;place-items:center;width:1.05em;height:1.05em;padding:.12em;border-radius:.22em;background:rgba(255,255,255,.92);box-shadow:0 4px 12px rgba(0,0,0,.25);animation:spin .7s .25s both cubic-bezier(.2,1.4,.4,1)}
-.sym img{width:100%;height:100%;object-fit:contain}
+.sym{flex:none;display:grid;place-items:center;box-sizing:border-box;width:1.2em;height:1.2em;min-width:40px;min-height:40px;padding:.14em;border-radius:.24em;background:#fff;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,.25);animation:spin .7s .25s both cubic-bezier(.2,1.4,.4,1)}
+.sym img{display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;margin:0;animation:none}
 @keyframes spin{from{opacity:0;transform:scale(.3) rotate(-120deg)}}
 .band h2{animation:up .55s .05s both cubic-bezier(.2,.8,.2,1)}
 .band p{animation:up .55s .15s both cubic-bezier(.2,.8,.2,1)}
@@ -328,27 +328,29 @@ async function loadPP(s, b) {
   } catch (e) { pp[k] = {map: {}, t: 0}; }
   return pp[k];
 }
+const PPI = 'https://www.pokepedia.fr/images/';
 const SYM_OVERRIDE = {
-  'ev-couronne-stellaire-2024': 'Symbole Écarlate et Violet Couronne Stellaire JCC.png',
-  'ev-etincelles-deferlantes-2024': 'Symbole Écarlate et Violet Étincelles Déferlantes JCC.png',
-  'ev-evolutions-prismatiques-2025': 'Symbole Écarlate et Violet Évolutions Prismatiques JCC.png',
-  'me-flammes-phantasmagoriques-2025': 'Symbole Méga-Évolution Flammes Fantasmagoriques JCC.png',
-  'me-regne-delta-2026': 'Symbole Méga-Évolution Règne Delta JCC.png',
-  'me-30-ans-2026': 'Symbole 30e Anniversaire JCC.png',
-  'platine-arceus-2010': 'Symbole Platinum Arceus JCC.png',
-  'sl-legendes-brillantes-2017': 'Symbole Légendes Brillantes JCC.png',
-  'sl-majeste-des-dragons-2018': 'Symbole Majesté des Dragons JCC.png',
-  'sv2a-151-jap-2023': 'Symbole Écarlate et Violet 151 JCC.png',
-  'cartes-promo': 'Symbole Promo JCC.png',
+  'platine-arceus-2010': PPI + '9/95/Symbole_Platinum_Arceus_JCC.png',
+  'sl-legendes-brillantes-2017': PPI + '0/03/Symbole_L%C3%A9gendes_Brillantes_JCC.png',
+  'sl-majeste-des-dragons-2018': PPI + '6/6f/Symbole_Majest%C3%A9_des_Dragons_JCC.png',
+  'ev-couronne-stellaire-2024': PPI + 'd/d5/Symbole_%C3%89carlate_et_Violet_Couronne_Stellaire_JCC.png',
+  'ev-etincelles-deferlantes-2024': PPI + 'c/c0/Symbole_%C3%89carlate_et_Violet_%C3%89tincelles_D%C3%A9ferlantes_JCC.png',
+  'ev-evolutions-prismatiques-2025': PPI + '0/0d/Symbole_%C3%89carlate_et_Violet_%C3%89volutions_Prismatiques_JCC.png',
+  'me-flammes-phantasmagoriques-2025': PPI + '4/47/Symbole_M%C3%A9ga-%C3%89volution_Flammes_Fantasmagoriques_JCC.png',
+  'me-nuit-noire-2026': PPI + '4/40/Symbole_M%C3%A9ga-%C3%89volution_Nuit_Noire_JCC.png',
+  'me-30-ans-2026': PPI + '4/43/Symbole_30e_Anniversaire_JCC.png',
+  'me-regne-delta-2026': PPI + '5/5f/Symbole_M%C3%A9ga-%C3%89volution_R%C3%A8gne_Delta_JCC.png',
+  'cartes-promo': PPI + '2/2a/Symbole_Promo_JCC.png',
+  'sv2a-151-jap-2023': PPI + '7/78/Symbole_%C3%89carlate_et_Violet_151_JCC.png',
   'wizards-set-de-base-1999': '', 'cartes-jumbo': '', 'cartes-mcdonald-s': ''
 };
 async function ensureSymbol(s) {
   if (s._sym !== undefined || (isRep(s) && s.id !== 'sv2a-151-jap-2023')) return false;
-  const t = (s.tx || []).map(id => imgs[id] && imgs[id].symbol).find(Boolean);
-  if (t) { s._sym = t + '.png'; return true; }
-  if (SYM_OVERRIDE[s.id] !== undefined) { s._sym = SYM_OVERRIDE[s.id] && 'https://www.pokepedia.fr/Special:FilePath/' + encodeURIComponent(SYM_OVERRIDE[s.id]); return !!s._sym; }
-  try { const cat = await ppCategoryFor(s, s.blocks[0]); s._sym = cat ? 'https://www.pokepedia.fr/Special:FilePath/' + encodeURIComponent('Symbole ' + cat.replace(/^Scan de carte d(e |u |')/, '') + ' JCC.png') : ''; }
-  catch (e) { s._sym = ''; }
+  if (s.id in SYM_OVERRIDE) { s._sym = SYM_OVERRIDE[s.id]; return !!s._sym; }
+  const main = (s.tx || [])[0];
+  if (!main || main.includes(':')) { s._sym = ''; return false; }
+  if (!imgs[main]) await loadSet(main);
+  s._sym = imgs[main] && imgs[main].symbol ? imgs[main].symbol + '.png' : '';
   return !!s._sym;
 }
 async function ensureImages(s, b) {
