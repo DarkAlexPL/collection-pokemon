@@ -309,9 +309,12 @@ async function ppCategories() {
   do { const j = await ppApi({action: 'query', list: 'allcategories', acprefix: 'Scan de carte d', aclimit: '500', ...(cont ? {accontinue: cont} : {})}); list.push(...j.query.allcategories.map(x => x['*'])); cont = j.continue && j.continue.accontinue; } while (cont);
   store.set('ppcats', {t: Date.now(), list}); return ppCats = list;
 }
-function ppKey(s, b) { const m = s.id === 'cartes-mcdonald-s' && String(b.label).match(/(\d{4})/); return m ? s.id + ':' + m[1] : s.id; }
+const PP_PROMO = {'Promo Black Star Wizards': 'Promo Wizards', 'Promo Black Star Nintendo EX': 'Promo Nintendo', 'Promo Diamant et Perle': 'Promo DP', 'Promo HeartGold SoulSilver': 'Promo HGSS',
+  'Promo Noir et Blanc': 'Promo BW', 'Promo XY': 'Promo XY', 'Promo Soleil et Lune': 'Promo SM', 'Promo Épée et Bouclier': 'Promo SWSH', 'Promo Écarlate et Violet': 'Promo SV', 'Promo Méga-Évolution': 'Promo ME'};
+function ppKey(s, b) { if (s.id === 'cartes-promo') return s.id + ':' + b.label; const m = s.id === 'cartes-mcdonald-s' && String(b.label).match(/(\d{4})/); return m ? s.id + ':' + m[1] : s.id; }
 async function ppCategoryFor(s, b) {
-  const cats = await ppCategories(), idx = {}; cats.forEach(c => idx[nz(c.replace(/^Scan de carte d(e |u |')/, ''))] = c);
+  const cats = await ppCategories(), idx = {}; cats.forEach(c => { const k = nz(c.replace(/^Scan de carte d(e |u |')/, '')); if (!idx[k]) idx[k] = c; });
+  if (s.id === 'cartes-promo') { const p = PP_PROMO[b.label]; return p ? cats.find(c => c === 'Scan de carte de ' + p) || null : null; }
   if (s.id === 'cartes-mcdonald-s') { const y = (String(b.label).match(/(\d{4})/) || [])[1]; if (!y) return null;
     return cats.find(c => c === `Scan de carte de Collection McDonald's ${y} (France)`) || cats.find(c => c === `Scan de carte de Collection McDonald's ${y}`) || null; }
   if (PP_OVERRIDE[s.id]) { const o = PP_OVERRIDE[s.id]; return cats.find(c => c === o) || idx[nz(o)] || null; }
@@ -326,14 +329,16 @@ async function loadPP(s, b) {
   pp[k] = {map: {}, t: 0};
   try {
     const cat = await ppCategoryFor(s, b); if (!cat) return pp[k];
-    const map = {}, alt = {}; let cont = null;
+    const map = {}, alt = {}, num = {}; let cont = null;
     do { const j = await ppApi({action: 'query', generator: 'categorymembers', gcmtitle: 'Catégorie:' + cat, gcmtype: 'file', gcmlimit: '50', prop: 'imageinfo', iiprop: 'url', iiurlwidth: '300', ...(cont || {})});
       Object.values((j.query && j.query.pages) || {}).forEach(pg => { const ii = pg.imageinfo && pg.imageinfo[0]; if (!ii || !/^https:\/\//.test(ii.url)) return;
         const m = pg.title.match(/\s([A-Za-z]*\d+[a-z]?)(\s*\(([^)]*)\))?\.(png|jpe?g|webp)$/i); if (!m) return;
         const n = norm(m[1]), v = {t: ii.thumburl || ii.url, f: ii.url};
-        if (!m[2]) map[n] = v; else if (!alt[n]) alt[n] = v; });
+        if (!m[2]) map[n] = v; else if (!alt[n]) alt[n] = v;
+        const d = n.match(/^[A-Z]+(\d+)$/); if (d && !m[2]) { const k2 = '#' + d[1]; (num[k2] = num[k2] || []).push(v); } });
       cont = j.continue || null; } while (cont);
     Object.entries(alt).forEach(([n, v]) => { if (!map[n]) map[n] = v; });
+    Object.entries(num).forEach(([k, l]) => { const n = k.slice(1); if (!map[n] && l.length === 1) map[n] = l[0]; });
     pp[k] = {map, t: Date.now()};
   } catch (e) { pp[k] = {map: {}, t: 0}; }
   return pp[k];
