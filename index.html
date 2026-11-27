@@ -546,6 +546,14 @@ function removeCustom(id) {
   toast(`${x.name} retirée`, () => { const l = store.get('custom', []); l.push(x); store.set('custom', l); markDirty(); injectCustom(); render(); });
 }
 
+
+/* outil de contrôle : liste des cartes sans scan */
+window.__collectionAudit = async () => {
+  const miss = [];
+  for (const g of DATA.groups) for (const s of g.series) { if (isRep(s)) continue;
+    for (const b of s.blocks) { await ensureImages(s, b); b.cards.forEach(c => { if (!imageFor(s, b, c)) miss.push([s.id, b.label, c[0], c[1]]); }); } }
+  return miss;
+};
 /* ---------- interactions ---------- */
 function burst(el) {
   const cols = ['#18b35a', '#ffd23f', '#e3350d', '#3aa0ff', '#ff5fd2'];
