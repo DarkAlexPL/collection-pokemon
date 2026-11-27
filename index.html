@@ -277,12 +277,12 @@ async function loadPP(s, b) {
   try {
     const cat = await ppCategoryFor(s, b); if (!cat) return pp[k];
     const map = {}, alt = {}; let cont = null;
-    do { const j = await ppApi({action: 'query', generator: 'categorymembers', gcmtitle: 'Catégorie:' + cat, gcmtype: 'file', gcmlimit: '500', prop: 'imageinfo', iiprop: 'url', iiurlwidth: '300', ...(cont ? {gcmcontinue: cont} : {})});
+    do { const j = await ppApi({action: 'query', generator: 'categorymembers', gcmtitle: 'Catégorie:' + cat, gcmtype: 'file', gcmlimit: '50', prop: 'imageinfo', iiprop: 'url', iiurlwidth: '300', ...(cont || {})});
       Object.values((j.query && j.query.pages) || {}).forEach(pg => { const ii = pg.imageinfo && pg.imageinfo[0]; if (!ii || !/^https:\/\//.test(ii.url)) return;
         const m = pg.title.match(/\s([A-Za-z]*\d+[a-z]?)(\s*\(([^)]*)\))?\.(png|jpe?g|webp)$/i); if (!m) return;
         const n = norm(m[1]), v = {t: ii.thumburl || ii.url, f: ii.url};
         if (!m[2]) map[n] = v; else if (!alt[n]) alt[n] = v; });
-      cont = j.continue && j.continue.gcmcontinue; } while (cont);
+      cont = j.continue || null; } while (cont);
     Object.entries(alt).forEach(([n, v]) => { if (!map[n]) map[n] = v; });
     pp[k] = {map, t: Date.now()}; store.set('pp:' + k, pp[k]);
   } catch (e) { pp[k] = {map: {}, t: 0}; }
