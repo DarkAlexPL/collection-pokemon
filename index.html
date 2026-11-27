@@ -181,6 +181,10 @@ button:active{transform:scale(.96)}
 @keyframes sk{from{background-position:150% 0}to{background-position:-50% 0}}
 .face img.ok{animation:reveal .6s cubic-bezier(.2,.8,.2,1)}
 @keyframes reveal{from{opacity:0;transform:perspective(600px) rotateY(-70deg) scale(.9)}to{opacity:1;transform:none}}
+.band h2.ttl{display:flex;align-items:center;gap:.4em;flex-wrap:wrap}
+.sym{display:inline-grid;place-items:center;width:1.05em;height:1.05em;padding:.12em;border-radius:.22em;background:rgba(255,255,255,.92);box-shadow:0 4px 12px rgba(0,0,0,.25);animation:spin .7s .25s both cubic-bezier(.2,1.4,.4,1)}
+.sym img{width:100%;height:100%;object-fit:contain}
+@keyframes spin{from{opacity:0;transform:scale(.3) rotate(-120deg)}}
 .band h2{animation:up .55s .05s both cubic-bezier(.2,.8,.2,1)}
 .band p{animation:up .55s .15s both cubic-bezier(.2,.8,.2,1)}
 .band .logo{animation:drop .6s both cubic-bezier(.2,1.4,.4,1)}
@@ -261,7 +265,7 @@ async function loadSet(id) {
     const byNum = {};
     (d.cards || []).forEach(c => { const m = String(c.localId).match(/^[A-Za-z]+0*(\d+)$/); if (m && c.image && /^https:\/\//.test(c.image)) (byNum[+m[1]] = byNum[+m[1]] || []).push(c.image); });
     Object.entries(byNum).forEach(([n, l]) => { if (!map[n] && l.length === 1) map[n] = l[0]; });
-    imgs[id] = {map, logo: /^https:\/\//.test(d.logo || '') ? d.logo : '', t: Date.now(), ok: true};
+    imgs[id] = {map, logo: /^https:\/\//.test(d.logo || '') ? d.logo : '', symbol: /^https:\/\//.test(d.symbol || '') ? d.symbol : '', t: Date.now(), ok: true};
   } catch (e) { imgs[id] = {map: {}, logo: '', t: 0, ok: false}; }
   return imgs[id];
 }
@@ -323,6 +327,14 @@ async function loadPP(s, b) {
     pp[k] = {map, t: Date.now()};
   } catch (e) { pp[k] = {map: {}, t: 0}; }
   return pp[k];
+}
+async function ensureSymbol(s) {
+  if (s._sym !== undefined || isRep(s)) return false;
+  const t = (s.tx || []).map(id => imgs[id] && imgs[id].symbol).find(Boolean);
+  if (t) { s._sym = t + '.png'; return true; }
+  try { const cat = await ppCategoryFor(s, s.blocks[0]); s._sym = cat ? 'https://www.pokepedia.fr/Special:FilePath/' + encodeURIComponent('Symbole ' + cat.replace(/^Scan de carte d(e |u |')/, '') + ' JCC.png') : ''; }
+  catch (e) { s._sym = ''; }
+  return !!s._sym;
 }
 async function ensureImages(s, b) {
   const ids = [...new Set([...(b.tx || []), ...(s.tx || [])])].filter(id => !imgs[id]);
@@ -399,7 +411,7 @@ async function renderSeries() {
   const list = b.cards.filter(c => isRep(s) || S.filter === 'all' || (S.filter === 'own') === owned(s, b, c));
   const logo = (s.tx || []).map(id => imgs[id] && imgs[id].logo).find(Boolean);
   const rep = isRep(s);
-  $('#main').innerHTML = `<div class="view"><section class="band"><div>${logo ? `<img class="logo" alt="" src="${esc(logo)}.webp" onerror="this.remove()">` : ''}<h2>${esc(s.name)}</h2><p>${rep ? `Répertoire · ${t.n} carte${t.n > 1 ? 's' : ''} · ${s.id === 'fausses-cartes' ? 'les contrefaçons que tu as repérées' : 'tes cartes en langue étrangère'}` : `${esc(g.label)}${s.year ? ' · ' + esc(s.year) : ''} · ${t.o} / ${t.n} cartes toutes variantes${s.added ? ' · série ajoutée' : ''}`}</p></div>${rep ? `<div class="ring"><b><span>${t.n}<small>cartes</small></span></b></div>` : ring(t.o, t.n, 'série')}</section>
+  $('#main').innerHTML = `<div class="view"><section class="band"><div>${logo ? `<img class="logo" alt="" src="${esc(logo)}.webp" onerror="this.remove()">` : ''}<h2 class="ttl">${esc(s.name)}${s._sym ? `<span class="sym"><img alt="Symbole de l'extension" src="${esc(s._sym)}" onerror="this.parentNode.remove()"></span>` : ''}</h2><p>${rep ? `Répertoire · ${t.n} carte${t.n > 1 ? 's' : ''} · ${s.id === 'fausses-cartes' ? 'les contrefaçons que tu as repérées' : 'tes cartes en langue étrangère'}` : `${esc(g.label)}${s.year ? ' · ' + esc(s.year) : ''} · ${t.o} / ${t.n} cartes toutes variantes${s.added ? ' · série ajoutée' : ''}`}</p></div>${rep ? `<div class="ring"><b><span>${t.n}<small>cartes</small></span></b></div>` : ring(t.o, t.n, 'série')}</section>
     <div class="tools">${rep ? '' : `<div class="tabs">${s.blocks.map((x, i) => { const u = stats(s, i); return `<button class="tab" data-block="${i}" aria-pressed="${i === S.block}">${esc(x.label)}<i>${u.o}/${u.n}</i></button>`; }).join('')}</div>
     <div class="seg">${[['all', 'Toutes'], ['miss', 'Manquantes'], ['own', 'Possédées']].map(([k, l]) => `<button data-filter="${k}" aria-pressed="${S.filter === k}">${l}</button>`).join('')}</div>
     <button class="ghost" id="copy" type="button">Copier les manquantes</button>`}${CUSTOM_SERIES.includes(s.id) ? '<button class="addbtn" id="addOpen" type="button">＋ Ajouter une carte</button>' : ''}</div>
@@ -407,7 +419,8 @@ async function renderSeries() {
     <div class="grid" id="grid">${list.length ? list.map((c, i) => cardHTML(s, b, c, i, g)).join('') : `<p class="empty">${S.filter === 'miss' ? 'Variante complète, bravo !' : 'Aucune carte ici pour l’instant.'}</p>`}</div></div>`;
   animateIn($('#main'));
   const want = S.series + '/' + S.block;
-  if (await ensureImages(s, b) && S.series + '/' + S.block === want && !S.q) renderSeries();
+  const a = await ensureImages(s, b), c = await ensureSymbol(s);
+  if ((a || c) && S.series + '/' + S.block === want && !S.q) renderSeries();
 }
 
 function renderSearch() {
