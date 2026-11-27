@@ -316,6 +316,7 @@ async function ppCategoryFor(s, b) {
   const cats = await ppCategories(), idx = {}; cats.forEach(c => { const k = nz(c.replace(/^Scan de carte d(e |u |')/, '')); if (!idx[k]) idx[k] = c; });
   if (s.id === 'cartes-promo') { const p = PP_PROMO[b.label]; return p ? cats.find(c => c === 'Scan de carte de ' + p) || null : null; }
   if (s.id === 'cartes-mcdonald-s') { const y = (String(b.label).match(/(\d{4})/) || [])[1]; if (!y) return null;
+    if (y === '2022' || y === '2023') return cats.find(c => c === `Scan de carte de Combat Express (${y})`) || null;
     return cats.find(c => c === `Scan de carte de Collection McDonald's ${y} (France)`) || cats.find(c => c === `Scan de carte de Collection McDonald's ${y}`) || null; }
   if (PP_OVERRIDE[s.id]) { const o = PP_OVERRIDE[s.id]; return cats.find(c => c === o) || idx[nz(o)] || null; }
   const g = DATA.groups.find(x => x.id === s.group) || DATA.groups.find(x => x.series.includes(s)); const gid = g ? g.id : '';
