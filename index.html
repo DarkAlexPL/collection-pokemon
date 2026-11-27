@@ -231,6 +231,7 @@ const store = { get(k, d) { try { const v = localStorage.getItem(KEY + ':' + k);
                 set(k, v) { try { localStorage.setItem(KEY + ':' + k, JSON.stringify(v)); return true; } catch (e) { return false; } } };
 let DATA = null;
 const S = {era: 'home', series: null, block: 0, filter: 'all', q: ''};
+try { Object.keys(localStorage).filter(k => k.startsWith(KEY + ':set:') || k.startsWith(KEY + ':pp:')).forEach(k => localStorage.removeItem(k)); } catch (e) {}
 const over = store.get('owned', {});
 const imgs = {};            // tcgdex set id -> {map:{norm:imageBase}, logo, ok}
 let undo = null, tt = null;
@@ -251,8 +252,6 @@ const findSeries = id => { for (const g of DATA.groups) for (const s of g.series
 /* ---------- vrais scans (TCGdex) ---------- */
 async function loadSet(id) {
   if (imgs[id]) return imgs[id];
-  const cached = store.get('set:' + id, null);
-  if (cached && Date.now() - cached.t < 7 * 864e5) return imgs[id] = cached;
   try {
     const [lang, sid] = id.includes(':') ? id.split(':') : ['fr', id];
     const r = await fetch(`https://api.tcgdex.net/v2/${lang}/sets/${encodeURIComponent(sid)}`); if (!r.ok) throw 0;
@@ -263,7 +262,6 @@ async function loadSet(id) {
     (d.cards || []).forEach(c => { const m = String(c.localId).match(/^[A-Za-z]+0*(\d+)$/); if (m && c.image && /^https:\/\//.test(c.image)) (byNum[+m[1]] = byNum[+m[1]] || []).push(c.image); });
     Object.entries(byNum).forEach(([n, l]) => { if (!map[n] && l.length === 1) map[n] = l[0]; });
     imgs[id] = {map, logo: /^https:\/\//.test(d.logo || '') ? d.logo : '', t: Date.now(), ok: true};
-    store.set('set:' + id, imgs[id]);
   } catch (e) { imgs[id] = {map: {}, logo: '', t: 0, ok: false}; }
   return imgs[id];
 }
@@ -311,7 +309,6 @@ async function ppCategoryFor(s, b) {
 }
 async function loadPP(s, b) {
   const k = ppKey(s, b); if (pp[k]) return pp[k];
-  const cached = store.get('pp:' + k, null); if (cached && Date.now() - cached.t < 14 * 864e5) return pp[k] = cached;
   pp[k] = {map: {}, t: 0};
   try {
     const cat = await ppCategoryFor(s, b); if (!cat) return pp[k];
@@ -323,7 +320,7 @@ async function loadPP(s, b) {
         if (!m[2]) map[n] = v; else if (!alt[n]) alt[n] = v; });
       cont = j.continue || null; } while (cont);
     Object.entries(alt).forEach(([n, v]) => { if (!map[n]) map[n] = v; });
-    pp[k] = {map, t: Date.now()}; store.set('pp:' + k, pp[k]);
+    pp[k] = {map, t: Date.now()};
   } catch (e) { pp[k] = {map: {}, t: 0}; }
   return pp[k];
 }
