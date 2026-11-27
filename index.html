@@ -219,6 +219,10 @@ async function loadSet(id) {
     const r = await fetch(`https://api.tcgdex.net/v2/${lang}/sets/${encodeURIComponent(sid)}`); if (!r.ok) throw 0;
     const d = await r.json(), map = {};
     (d.cards || []).forEach(c => { if (c.image && /^https:\/\//.test(c.image)) map[norm(c.localId)] = c.image; });
+    // promos : « SWSH001 », « SM01 »… dans TCGdex, « 1 » dans le tableur
+    const byNum = {};
+    (d.cards || []).forEach(c => { const m = String(c.localId).match(/^[A-Za-z]+0*(\d+)$/); if (m && c.image && /^https:\/\//.test(c.image)) (byNum[+m[1]] = byNum[+m[1]] || []).push(c.image); });
+    Object.entries(byNum).forEach(([n, l]) => { if (!map[n] && l.length === 1) map[n] = l[0]; });
     imgs[id] = {map, logo: /^https:\/\//.test(d.logo || '') ? d.logo : '', t: Date.now(), ok: true};
     store.set('set:' + id, imgs[id]);
   } catch (e) { imgs[id] = {map: {}, logo: '', t: 0, ok: false}; }
