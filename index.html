@@ -328,10 +328,25 @@ async function loadPP(s, b) {
   } catch (e) { pp[k] = {map: {}, t: 0}; }
   return pp[k];
 }
+const SYM_OVERRIDE = {
+  'ev-couronne-stellaire-2024': 'Symbole Écarlate et Violet Couronne Stellaire JCC.png',
+  'ev-etincelles-deferlantes-2024': 'Symbole Écarlate et Violet Étincelles Déferlantes JCC.png',
+  'ev-evolutions-prismatiques-2025': 'Symbole Écarlate et Violet Évolutions Prismatiques JCC.png',
+  'me-flammes-phantasmagoriques-2025': 'Symbole Méga-Évolution Flammes Fantasmagoriques JCC.png',
+  'me-regne-delta-2026': 'Symbole Méga-Évolution Règne Delta JCC.png',
+  'me-30-ans-2026': 'Symbole 30e Anniversaire JCC.png',
+  'platine-arceus-2010': 'Symbole Platinum Arceus JCC.png',
+  'sl-legendes-brillantes-2017': 'Symbole Légendes Brillantes JCC.png',
+  'sl-majeste-des-dragons-2018': 'Symbole Majesté des Dragons JCC.png',
+  'sv2a-151-jap-2023': 'Symbole Écarlate et Violet 151 JCC.png',
+  'cartes-promo': 'Symbole Promo JCC.png',
+  'wizards-set-de-base-1999': '', 'cartes-jumbo': '', 'cartes-mcdonald-s': ''
+};
 async function ensureSymbol(s) {
-  if (s._sym !== undefined || isRep(s)) return false;
+  if (s._sym !== undefined || (isRep(s) && s.id !== 'sv2a-151-jap-2023')) return false;
   const t = (s.tx || []).map(id => imgs[id] && imgs[id].symbol).find(Boolean);
   if (t) { s._sym = t + '.png'; return true; }
+  if (SYM_OVERRIDE[s.id] !== undefined) { s._sym = SYM_OVERRIDE[s.id] && 'https://www.pokepedia.fr/Special:FilePath/' + encodeURIComponent(SYM_OVERRIDE[s.id]); return !!s._sym; }
   try { const cat = await ppCategoryFor(s, s.blocks[0]); s._sym = cat ? 'https://www.pokepedia.fr/Special:FilePath/' + encodeURIComponent('Symbole ' + cat.replace(/^Scan de carte d(e |u |')/, '') + ' JCC.png') : ''; }
   catch (e) { s._sym = ''; }
   return !!s._sym;
