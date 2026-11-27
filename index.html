@@ -260,7 +260,7 @@ async function loadSet(id) {
     const [lang, sid] = id.includes(':') ? id.split(':') : ['fr', id];
     const r = await fetch(`https://api.tcgdex.net/v2/${lang}/sets/${encodeURIComponent(sid)}`); if (!r.ok) throw 0;
     const d = await r.json(), map = {};
-    (d.cards || []).forEach(c => { if (c.image && /^https:\/\//.test(c.image)) map[norm(c.localId)] = c.image; });
+    (d.cards || []).forEach(c => { if (c.image && /^https:\/\//.test(c.image)) map[norm(decodeURIComponent(c.localId))] = c.image; });
     // promos : « SWSH001 », « SM01 »… dans TCGdex, « 1 » dans le tableur
     const byNum = {};
     (d.cards || []).forEach(c => { const m = String(c.localId).match(/^[A-Za-z]+0*(\d+)$/); if (m && c.image && /^https:\/\//.test(c.image)) (byNum[+m[1]] = byNum[+m[1]] || []).push(c.image); });
@@ -273,6 +273,8 @@ async function loadSet(id) {
 const JP151 = '043322_P_FUSHIGIDANE 043323_P_FUSHIGISOU 043324_P_FUSHIGIBANAEX 043325_P_HITOKAGE 043326_P_RIZADO 043327_P_RIZADONEX 043328_P_ZENIGAME 043329_P_KAMERU 043330_P_KAMEKKUSUEX 043331_P_KIXYATAPI 043332_P_TORANSERU 043333_P_BATAFURI 043334_P_BIDORU 043335_P_KOKUN 043336_P_SUPIA 043337_P_POPPO 043338_P_PIJIXYON 043339_P_PIJIXYOTTO 043340_P_KORATTA 043341_P_RATTA 043342_P_ONISUZUME 043343_P_ONIDORIRU 043344_P_ABO 043345_P_ABOKKUEX 043346_P_PIKACHIXYUU 043347_P_RAICHIXYUU 043348_P_SANDO 043349_P_SANDOPAN 043350_P_NIDORAN 043351_P_NIDORINA 043352_P_NIDOKUIN 043353_P_NIDORAN 043354_P_NIDORINO 043355_P_NIDOKINGU 043356_P_PIPPI 043357_P_PIKUSHI 043358_P_ROKON 043359_P_KIXYUUKONEX 043360_P_PURIN 043361_P_PUKURINEX 043362_P_ZUBATTO 043363_P_GORUBATTO 043364_P_NAZONOKUSA 043365_P_KUSAIHANA 043366_P_RAFURESHIA 043367_P_PARASU 043368_P_PARASEKUTO 043369_P_KONPAN 043370_P_MORUFUON 043371_P_DEIGUDA 043372_P_DAGUTORIO 043373_P_NIXYASU 043374_P_PERUSHIAN 043375_P_KODAKKU 043376_P_GORUDAKKU 043377_P_MANKI 043378_P_OKORIZARU 043379_P_GADEI 043380_P_UINDEI 043381_P_NIXYOROMO 043382_P_NIXYOROZO 043383_P_NIXYOROBON 043384_P_KESHII 043385_P_YUNGERA 043386_P_FUDEINEX 043387_P_WANRIKI 043388_P_GORIKI 043389_P_KAIRIKI 043390_P_MADATSUBOMI 043391_P_UTSUDON 043392_P_UTSUBOTTO 043393_P_MENOKURAGE 043394_P_DOKUKURAGE 043395_P_ISHITSUBUTE 043396_P_GORON 043397_P_GORONIXYAEX 043398_P_PONITA 043399_P_GIXYAROPPU 043400_P_YADON 043401_P_YADORAN 043402_P_KOIRU 043403_P_REAKOIRU 043404_P_KAMONEGI 043405_P_DODO 043406_P_DODORIO 043407_P_PAUWAU 043408_P_JIXYUGON 043409_P_BETOBETA 043410_P_BETOBETON 043411_P_SHIERUDA 043412_P_PARUSHIEN 043413_P_GOSU 043414_P_GOSUTO 043415_P_GENGA 043416_P_IWAKU 043417_P_SURIPU 043418_P_SURIPA 043419_P_KURABU 043420_P_KINGURA 043421_P_BIRIRIDAMA 043422_P_MARUMAIN 043423_P_TAMATAMA 043424_P_NASSHI 043425_P_KARAKARA 043426_P_GARAGARA 043427_P_SAWAMURA 043428_P_EBIWARA 043429_P_BERORINGA 043430_P_DOGASU 043431_P_MATADOGASU 043432_P_SAIHON 043433_P_SAIDON 043434_P_RAKKI 043435_P_MONJIXYARA 043436_P_GARURAEX 043437_P_TATTSU 043438_P_SHIDORA 043439_P_TOSAKINTO 043440_P_AZUMAOU 043441_P_HITODEMAN 043442_P_SUTAMI 043443_P_BARIYADO 043444_P_SUTORAIKU 043445_P_RUJIXYURAEX 043446_P_EREBU 043447_P_BUBA 043448_P_KAIROSU 043449_P_KENTAROSU 043450_P_KOIKINGU 043451_P_GIXYARADOSU 043452_P_RAPURASU 043453_P_METAMON 043454_P_IBUI 043455_P_SHIXYAWAZU 043456_P_SANDASU 043457_P_BUSUTA 043458_P_PORIGON 043459_P_OMUNAITO 043460_P_OMUSUTA 043461_P_KABUTO 043462_P_KABUTOPUSU 043463_P_PUTERA 043464_P_KABIGON 043465_P_FURIZA 043466_P_SANDAEX 043467_P_FUAIYA 043468_P_MINIRIXYUU 043469_P_HAKURIXYU 043470_P_KAIRIXYU 043471_P_MIXYUUTSU 043472_P_MIXYUUEX 043473_T_ENERUGISHIRU 043474_T_SUNATCHIAMU 043475_T_FURUBITAKAINOKASEKI 043476_T_KOBITAKOURANOKASEKI 043477_T_KOBITAHIMITSUNOKOHAKU 043478_T_ANZENGOGURU 043479_T_OOKINAFUUSEN 043480_T_GACHIGACHIBANDO 043481_T_TABENOKOSHI 043482_T_ERIKANOSHIXYOUTAI 043483_T_SAKAKINOKARISUMA 043484_T_NANAMINOTEDASUKE 043485_T_MASAKINOTENSOU 043486_T_SAIKURINGURODO 043951_P_FUSHIGIDANE 043952_P_FUSHIGISOU 043953_P_HITOKAGE 043954_P_RIZADO 043955_P_ZENIGAME 043956_P_KAMERU 043957_P_KIXYATAPI 043958_P_PIKACHIXYUU 043959_P_NIDOKINGU 043960_P_KODAKKU 043961_P_NIXYOROZO 043962_P_GORIKI 043963_P_MONJIXYARA 043964_P_BARIYADO 043965_P_OMUNAITO 043966_P_KABIGON 043967_P_HAKURIXYU 043968_P_MIXYUUTSU 043969_P_FUSHIGIBANAEX 043970_P_RIZADONEX 043971_P_KAMEKKUSUEX 043972_P_ABOKKUEX 043973_P_KIXYUUKONEX 043974_P_PUKURINEX 043975_P_FUDEINEX 043976_P_GORONIXYAEX 043977_P_GARURAEX 043978_P_RUJIXYURAEX 043979_P_SANDAEX 043980_P_MIXYUUEX 043981_T_ERIKANOSHIXYOUTAI 043982_T_SAKAKINOKARISUMA 043983_T_NANAMINOTEDASUKE 043984_T_MASAKINOTENSOU 043985_P_FUSHIGIBANAEX 043986_P_RIZADONEX 043987_P_KAMEKKUSUEX 043988_P_FUDEINEX 043989_P_SANDAEX 043990_P_MIXYUUEX 043991_T_ERIKANOSHIXYOUTAI 043992_T_SAKAKINOKARISUMA 044960_P_MIXYUUEX 044961_T_POKEMONIREKAE 044962_E_KIHONCHIXYOUENERUGI'.split(' ');
 const JP151_URL = 'https://www.pokemon-card.com/assets/images/card_images/large/SV2a/';
 function imageFor(s, b, c) {
+  const ref = s.ix && s.ix[key(b, c)];
+  if (ref) { const [id, lid] = ref.split('#'), u = imgs[id] && imgs[id].map[norm(decodeURIComponent(lid))]; if (u) return {t: u + '/low.webp', f: u + '/high.webp'}; }
   if (s.id === 'sv2a-151-jap-2023' && !/pok[ée] ?ball/i.test(b.label)) { const f = JP151[+c[0] - 1]; if (f) return {t: JP151_URL + f + '.jpg', f: JP151_URL + f + '.jpg'}; }
   const ids = b.tx || s.tx || []; const n = norm(c[0]);
   const chroma = /chromatique/i.test(b.label);
@@ -358,7 +360,7 @@ async function ensureSymbol(s) {
   return !!s._sym;
 }
 async function ensureImages(s, b) {
-  const ids = [...new Set([...(b.tx || []), ...(s.tx || [])])].filter(id => !imgs[id]);
+  const ids = [...new Set([...(b.tx || []), ...(s.tx || []), ...Object.values(s.ix || {}).map(r => r.split('#')[0])])].filter(id => !imgs[id]);
   let changed = false;
   if (ids.length) { await Promise.all(ids.map(loadSet)); changed = true; }
   if (!pp[ppKey(s, b)] && !isRep(s) && s.id !== 'sv2a-151-jap-2023' && b.cards.some(c => !imageFor(s, b, c))) { await loadPP(s, b); changed = true; }
@@ -517,8 +519,15 @@ function renderSync() {
     <div class="save"><button class="ghost" type="button" id="syncNow">Synchroniser maintenant</button><button class="ghost" type="button" id="logout">Se déconnecter</button></div>`;
 }
 function localPayload() { return {owned: over, added: store.get('added', []), custom: store.get('custom', [])}; }
+/* corrections de la collection (numéros / noms) : on déplace les cases cochées vers la bonne carte */
+function migrateOwned(o) {
+  let n = 0;
+  for (const [sid, a, b] of (DATA && DATA.renames) || []) { const m = o && o[sid]; if (m && a in m) { if (!(b in m)) m[b] = m[a]; delete m[a]; n++; } }
+  return n;
+}
 function applyRemote(data) {
   if (!data || typeof data.owned !== 'object') return;
+  migrateOwned(data.owned);
   Object.keys(over).forEach(k => delete over[k]); Object.assign(over, data.owned); store.set('owned', over);
   if (Array.isArray(data.added)) { store.set('added', data.added); mergeAdded(data.added); }
   if (Array.isArray(data.custom)) { store.set('custom', data.custom); injectCustom(); }
@@ -732,6 +741,7 @@ addEventListener('hashchange', () => { const h = location.hash.slice(1); if (/ac
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 fetch('data.json').then(r => r.json()).then(d => {
   DATA = d; mergeAdded(store.get('added', [])); injectCustom();
+  if (migrateOwned(over)) { store.set('owned', over); store.set('dirty', true); }
   const h = decodeURIComponent(location.hash.slice(1)), [g] = h ? findSeries(h) : [null];
   if (g) { S.era = g.id; S.series = h; }
   render(); startSync();
