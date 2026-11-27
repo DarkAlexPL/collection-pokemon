@@ -177,7 +177,7 @@ h3{font-size:22px;margin-bottom:10px}
 <nav class="scroll eras" id="eras" aria-label="Ères"></nav>
 <nav class="scroll series" id="series" aria-label="Séries"></nav>
 <main id="main"></main>
-<p class="note">Scans des cartes françaises : <a href="https://tcgdex.dev" rel="noopener">TCGdex</a>. Pokémon et les illustrations des cartes appartiennent à Nintendo, Creatures et GAME FREAK. Site personnel non officiel.</p>
+<p class="note">Scans des cartes françaises : <a href="https://tcgdex.dev" rel="noopener">TCGdex</a> et <a href="https://www.pokepedia.fr" rel="noopener">Poképédia</a>. Pokémon et les illustrations des cartes appartiennent à Nintendo, Creatures et GAME FREAK. Site personnel non officiel.</p>
 <div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="tundo" type="button">Annuler</button></div>
 <input type="file" id="file" accept="application/json" hidden>
 <script src="config.js?v=4"></script>
@@ -233,17 +233,68 @@ function imageFor(s, b, c) {
   const chroma = /chromatique/i.test(b.label);
   for (const id of chroma ? [...ids].reverse() : ids) {
     const m = imgs[id] && imgs[id].map; if (!m) continue;
-    if (m[n]) return m[n];
-    if (chroma && m['SV' + n]) return m['SV' + n];
+    const u = m[n] || (chroma && m['SV' + n]);
+    if (u) return {t: u + '/low.webp', f: u + '/high.webp'};
   }
+  const pk = ppKey(s, b), pm = pp[pk];
+  if (pm && pm.map) { const x = pm.map[n] || (chroma && pm.map['SV' + n]); if (x) return x; }
   return null;
+}
+/* ---------- scans de secours : Poképédia (scans français) ---------- */
+const PP_API = 'https://www.pokepedia.fr/api.php';
+const PP_OVERRIDE = {'wizards-set-de-base-1999': 'Scan de carte du Set de Base', 'ex-espece-delta-2006': 'EX Espèces Delta', 'ex-creatures-de-legendes-2006': 'EX Créateurs de légendes',
+  'ex-gardien-de-cristal-2007': 'EX Gardiens de Cristal', 'ex-gardien-du-pouvoir-2007': 'EX Gardiens du Pouvoir', 'platine-arceus-2010': 'Platinum Arceus',
+  'nb-coffre-des-dragons-2012': 'Scan de carte du Coffre des Dragons', 'xy-antiques-2015': 'XY Origines Antiques', 'me-30-ans-2026': '30e Anniversaire'};
+const PP_PFX = {wizards: ['', 'Neo '], ex: ['EX '], dp: ['Diamant & Perle '], pl: ['Platine '], hgss: ['HS ', 'HeartGold SoulSilver ', ''], nb: ['Noir & Blanc '], xy: ['XY '], sl: ['Soleil et Lune ', ''], eb: ['Épée et Bouclier ', ''], ev: ['Écarlate et Violet ', ''], me: ['Méga-Évolution ', ''], spe: [''], etr: ['']};
+const PP_GL = {dp: 'Diamant & Perle', pl: 'Platine', hgss: 'HeartGold SoulSilver', nb: 'Noir & Blanc', xy: 'XY', sl: 'Soleil et Lune', eb: 'Épée et Bouclier', ev: 'Écarlate et Violet', me: 'Méga-Évolution'};
+const pp = {};            // clé série/bloc -> {map}
+let ppCats = null;
+const nz = x => String(x).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/&/g, 'et').replace(/[^a-z0-9]+/g, ' ').trim();
+async function ppApi(p) { const u = new URL(PP_API); Object.entries({format: 'json', origin: '*', ...p}).forEach(([k, v]) => u.searchParams.set(k, v)); const r = await fetch(u); if (!r.ok) throw 0; return r.json(); }
+async function ppCategories() {
+  if (ppCats) return ppCats;
+  const c = store.get('ppcats', null); if (c && Date.now() - c.t < 7 * 864e5) return ppCats = c.list;
+  const list = []; let cont = null;
+  do { const j = await ppApi({action: 'query', list: 'allcategories', acprefix: 'Scan de carte d', aclimit: '500', ...(cont ? {accontinue: cont} : {})}); list.push(...j.query.allcategories.map(x => x['*'])); cont = j.continue && j.continue.accontinue; } while (cont);
+  store.set('ppcats', {t: Date.now(), list}); return ppCats = list;
+}
+function ppKey(s, b) { const m = s.id === 'cartes-mcdonald-s' && String(b.label).match(/(\d{4})/); return m ? s.id + ':' + m[1] : s.id; }
+async function ppCategoryFor(s, b) {
+  const cats = await ppCategories(), idx = {}; cats.forEach(c => idx[nz(c.replace(/^Scan de carte d(e |u |')/, ''))] = c);
+  if (s.id === 'cartes-mcdonald-s') { const y = (String(b.label).match(/(\d{4})/) || [])[1]; if (!y) return null;
+    return cats.find(c => c === `Scan de carte de Collection McDonald's ${y} (France)`) || cats.find(c => c === `Scan de carte de Collection McDonald's ${y}`) || null; }
+  if (PP_OVERRIDE[s.id]) { const o = PP_OVERRIDE[s.id]; return cats.find(c => c === o) || idx[nz(o)] || null; }
+  const g = DATA.groups.find(x => x.id === s.group) || DATA.groups.find(x => x.series.includes(s)); const gid = g ? g.id : '';
+  const base = s.name.replace(/ \(set de base\)$/, ''), cands = [];
+  if (/\(set de base\)/.test(s.name) && PP_GL[gid]) cands.push(PP_GL[gid]);
+  (PP_PFX[gid] || ['']).forEach(p => cands.push(p + base)); cands.push(base);
+  const hit = cands.map(nz).find(c => idx[c]); return hit ? idx[hit] : null;
+}
+async function loadPP(s, b) {
+  const k = ppKey(s, b); if (pp[k]) return pp[k];
+  const cached = store.get('pp:' + k, null); if (cached && Date.now() - cached.t < 14 * 864e5) return pp[k] = cached;
+  pp[k] = {map: {}, t: 0};
+  try {
+    const cat = await ppCategoryFor(s, b); if (!cat) return pp[k];
+    const map = {}, alt = {}; let cont = null;
+    do { const j = await ppApi({action: 'query', generator: 'categorymembers', gcmtitle: 'Catégorie:' + cat, gcmtype: 'file', gcmlimit: '500', prop: 'imageinfo', iiprop: 'url', iiurlwidth: '300', ...(cont ? {gcmcontinue: cont} : {})});
+      Object.values((j.query && j.query.pages) || {}).forEach(pg => { const ii = pg.imageinfo && pg.imageinfo[0]; if (!ii || !/^https:\/\//.test(ii.url)) return;
+        const m = pg.title.match(/\s([A-Za-z]*\d+[a-z]?)(\s*\(([^)]*)\))?\.(png|jpe?g|webp)$/i); if (!m) return;
+        const n = norm(m[1]), v = {t: ii.thumburl || ii.url, f: ii.url};
+        if (!m[2]) map[n] = v; else if (!alt[n]) alt[n] = v; });
+      cont = j.continue && j.continue.gcmcontinue; } while (cont);
+    Object.entries(alt).forEach(([n, v]) => { if (!map[n]) map[n] = v; });
+    pp[k] = {map, t: Date.now()}; store.set('pp:' + k, pp[k]);
+  } catch (e) { pp[k] = {map: {}, t: 0}; }
+  return pp[k];
 }
 async function ensureImages(s, b) {
   const ids = [...new Set([...(b.tx || []), ...(s.tx || [])])].filter(id => !imgs[id]);
-  if (!ids.length) return false;
-  await Promise.all(ids.map(loadSet)); return true;
+  let changed = false;
+  if (ids.length) { await Promise.all(ids.map(loadSet)); changed = true; }
+  if (!pp[ppKey(s, b)] && !isRep(s) && s.id !== 'sv2a-151-jap-2023' && b.cards.some(c => !imageFor(s, b, c))) { await loadPP(s, b); changed = true; }
+  return changed;
 }
-
 function ring(o, n, label) {
   const R = 48, C = 2 * Math.PI * R, off = C * (1 - (n ? o / n : 0));
   return `<div class="ring"><svg viewBox="0 0 118 118" width="100%" height="100%"><circle class="bgc" cx="59" cy="59" r="${R}"/><circle class="fg" cx="59" cy="59" r="${R}" stroke-dasharray="${C}" stroke-dashoffset="${C}" data-off="${off}"/></svg><b><span><span class="cnt" data-to="${pct(o, n)}">0</span>%<small>${esc(label)}</small></span></b></div>`;
@@ -274,11 +325,11 @@ function cardHTML(s, b, c, i, g, where) {
   return `<div class="slot" style="--i:${Math.min(i, 40)}">
     <button class="card ${vclass(b.label)} ${own ? 'own' : ''} ${isRep(s) ? 'rep' : ''}" style="--c:${g.color}" data-s="${esc(s.id)}" data-b="${s.blocks.indexOf(b)}" data-c="${b.cards.indexOf(c)}" aria-pressed="${own}" aria-label="${esc(label)}">
       <div class="face ${img ? 'hasimg' : ''}"><div class="drawn"><span class="num">${esc(c[0])}${b.total && !isRep(s) ? '/' + esc(b.total) : ''}</span><span class="art">${esc(first)}</span><span class="nm">${esc(c[1])}</span><small>${esc(c[3] || b.label)}</small></div>
-      ${img ? `<img loading="lazy" decoding="async" alt="" src="${esc(img)}/low.webp" onload="this.classList.add('ok')" onerror="this.parentNode.classList.remove('hasimg');this.remove()">` : ''}</div>
+      ${img ? `<img loading="lazy" decoding="async" alt="" src="${esc(img.t)}" onload="this.classList.add('ok')" onerror="this.parentNode.classList.remove('hasimg');this.remove()">` : ''}</div>
       ${t ? `<span class="tag ${t[0]}">${esc(t[1])}</span>` : ''}
       <div class="stamp"><svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="27"/><path d="M17 31l9 9 17-19"/></svg></div>
     </button>
-    ${img ? `<button class="zoom" type="button" data-zoom="${esc(img)}" data-name="${esc(c[1])}" aria-label="Agrandir ${esc(c[1])}"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 11l4 4M5 7h4M7 5v4" stroke="currentColor" stroke-width="2"/></svg></button>` : ''}
+    ${img ? `<button class="zoom" type="button" data-zoom="${esc(img.f)}" data-name="${esc(c[1])}" aria-label="Agrandir ${esc(c[1])}"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 11l4 4M5 7h4M7 5v4" stroke="currentColor" stroke-width="2"/></svg></button>` : ''}
     ${c[3] === '' ? '<span class="new">ajoutée</span>' : ''}
     ${typeof c[4] === 'string' && c[4].startsWith('c:') ? `<button class="del" type="button" data-del="${esc(c[4].slice(2))}" aria-label="Retirer ${esc(c[1])}">×</button>` : ''}
     <div class="cap"><b>${esc(where ? where : c[1])}</b><span>${esc(c[0])}${b.total && !isRep(s) ? '/' + esc(b.total) : ''}</span></div></div>`;
@@ -534,7 +585,7 @@ function updateHead(s) {
 }
 function lightbox(src, name) {
   const d = document.createElement('div'); d.className = 'lb'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', name);
-  d.innerHTML = `<div><img alt="${esc(name)}" src="${esc(src)}/high.webp"><p>${esc(name)}</p></div><button type="button" aria-label="Fermer">×</button>`;
+  d.innerHTML = `<div><img alt="${esc(name)}" src="${esc(src)}"><p>${esc(name)}</p></div><button type="button" aria-label="Fermer">×</button>`;
   const close = () => { d.remove(); removeEventListener('keydown', onKey); };
   const onKey = e => { if (e.key === 'Escape') close(); };
   d.addEventListener('click', e => { if (e.target === d || e.target.closest('button')) close(); });
