@@ -299,13 +299,14 @@ async function loadSet(id) {
   try {
     const [lang, sid] = id.includes(':') ? id.split(':') : ['fr', id];
     const r = await fetch(`https://api.tcgdex.net/v2/${lang}/sets/${encodeURIComponent(sid)}`); if (!r.ok) throw 0;
-    const d = await r.json(), map = {};
+    const d = await r.json(), map = {}, ids = {};
+    (d.cards || []).forEach(c => { if (c.id) { ids[norm(decodeURIComponent(c.localId))] = c.id; const m = String(c.localId).match(/^[A-Za-z]+0*(\d+)$/); if (m && !ids['#' + (+m[1])]) ids['#' + (+m[1])] = c.id; } });
     (d.cards || []).forEach(c => { if (c.image && /^https:\/\//.test(c.image)) map[norm(decodeURIComponent(c.localId))] = c.image; });
     // promos : « SWSH001 », « SM01 »… dans TCGdex, « 1 » dans le tableur
     const byNum = {};
     (d.cards || []).forEach(c => { const m = String(c.localId).match(/^[A-Za-z]+0*(\d+)$/); if (m && c.image && /^https:\/\//.test(c.image)) (byNum[+m[1]] = byNum[+m[1]] || []).push(c.image); });
     Object.entries(byNum).forEach(([n, l]) => { if (!map[n] && l.length === 1) map[n] = l[0]; });
-    imgs[id] = {map, logo: /^https:\/\//.test(d.logo || '') ? d.logo : '', symbol: /^https:\/\//.test(d.symbol || '') ? d.symbol : '', t: Date.now(), ok: true};
+    imgs[id] = {map, ids, logo: /^https:\/\//.test(d.logo || '') ? d.logo : '', symbol: /^https:\/\//.test(d.symbol || '') ? d.symbol : '', t: Date.now(), ok: true};
   } catch (e) { imgs[id] = {map: {}, logo: '', t: 0, ok: false}; }
   return imgs[id];
 }
@@ -671,7 +672,14 @@ function wishList() { const out = [], w = wishMap();
 /* ---------- prix (Cardmarket, via TCGdex) ---------- */
 const PX_TTL = 3 * 864e5;
 let PX = store.get('px', {});
-function cardId(s, b, c) { const im = imageFor(s, b, c); if (!im) return null; const m = String(im.t).match(/assets\.tcgdex\.net\/(fr|ja)\/[^/]+\/([^/]+)\/([^/]+)\/low/); return m && m[1] === 'fr' ? m[2] + '-' + m[3] : null; }
+function cardId(s, b, c) {
+  if (s.id === 'sv2a-151-jap-2023') return null;
+  const ref = s.ix && s.ix[key(b, c)];
+  if (ref) { if (/^https:/.test(ref)) return null; const [set, lid] = ref.split('||')[0].split('#'); const t = set && imgs[set] && imgs[set].ids; return t ? (t[norm(decodeURIComponent(lid || ''))] || null) : null; }
+  const n = norm(c[0]), chroma = /chromatique/i.test(b.label), list = b.tx || s.tx || [];
+  for (const id of chroma ? [...list].reverse() : list) { const t = imgs[id] && imgs[id].ids; if (!t) continue; const x = t[n] || (chroma && t['SV' + n]) || (/^\d+$/.test(n) && t['#' + n]); if (x) return x; }
+  return null;
+}
 function priceOf(s, b, c) { const id = cardId(s, b, c), p = id && PX[id]; if (!p) return null; const rev = vclass(b.label) === 'v-reverse'; const v = rev ? (p[1] ?? p[0]) : (p[0] ?? p[1]); return v == null ? null : v; }
 const eur = v => v == null ? '—' : v.toLocaleString('fr-FR', {style: 'currency', currency: 'EUR', minimumFractionDigits: v < 100 ? 2 : 0, maximumFractionDigits: v < 100 ? 2 : 0});
 function priceTag(s, b, c) { const id = cardId(s, b, c); if (!id) return '<span title="Pas de prix pour cette carte">—</span>'; const p = PX[id]; if (!p) return '…'; const v = priceOf(s, b, c); return v == null ? '—' : `<span class="price">${eur(v)}</span>`; }
@@ -711,7 +719,7 @@ function renderValue(list) {
     <div class="kpi"><small>Prix moyen par carte</small><b>${eur(list.length - no ? tot / (list.length - no) : 0)}</b></div></div>
     <section><h3>Tes 10 cartes les plus chères</h3><div class="grid">${rows.slice(0, 10).map(([v, g, s, b, c], i) => cardHTML(s, b, c, i, g, s.name)).join('')}</div></section>
     <section><h3>Valeur par ère</h3><div class="rows">${DATA.groups.filter(g => per[g.id]).sort((a, z) => per[z.id] - per[a.id]).map(g => `<button class="row" data-era="${g.id}" style="--c:${g.color}"><span>${esc(g.label)}</span><div class="bar"><i data-w="${per[g.id] / max * 100}%"></i></div><b>${eur(per[g.id])}</b></button>`).join('')}</div></section>
-    <p style="color:var(--mute);font-size:13px;margin:0">Prix moyens de vente sur Cardmarket (version française quand elle existe), mis à jour chaque jour par TCGdex. Les reverses utilisent le prix reverse. C'est une estimation : l'état de tes cartes compte beaucoup.</p>`;
+    <p style="color:var(--mute);font-size:13px;margin:0">Prix « tendance » de Cardmarket (toutes langues confondues, cartes en bon état), mis à jour chaque jour via TCGdex. Les reverses utilisent le prix reverse. C'est une estimation : l'état de tes cartes compte beaucoup.</p>`;
   animateIn(box);
 }
 
