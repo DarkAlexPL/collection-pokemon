@@ -276,8 +276,10 @@ function imageFor(s, b, c) {
   const ref = s.ix && s.ix[key(b, c)];
   if (ref) {   // image imposée pour cette carte : jamais de repli sur le numéro (évite d'afficher une autre carte)
     if (/^https:\/\//.test(ref)) return {t: ref, f: ref};
-    const [id, lid] = ref.split('#'), u = imgs[id] && imgs[id].map[norm(decodeURIComponent(lid))];
-    return u ? {t: u + '/low.webp', f: u + '/high.webp'} : null;
+    const [main, alt] = ref.split('||'), [id, lid] = main.split('#'), u = id && imgs[id] && imgs[id].map[norm(decodeURIComponent(lid || ''))];
+    if (u) return {t: u + '/low.webp', f: u + '/high.webp'};
+    if (alt) { const fp = 'https://www.pokepedia.fr/Special:FilePath/' + encodeURIComponent('Carte ' + alt + '.png'); return {t: fp + '?width=300', f: fp}; }
+    return null;
   }
   if (s.id === 'sv2a-151-jap-2023' && !/pok[ée] ?ball/i.test(b.label)) { const f = JP151[+c[0] - 1]; if (f) return {t: JP151_URL + f + '.jpg', f: JP151_URL + f + '.jpg'}; }
   const ids = b.tx || s.tx || []; const n = norm(c[0]);
@@ -370,7 +372,7 @@ async function ensureSymbol(s) {
   return !!s._sym;
 }
 async function ensureImages(s, b) {
-  const ids = [...new Set([...(b.tx || []), ...(s.tx || []), ...Object.values(s.ix || {}).filter(r => !/^https:/.test(r)).map(r => r.split('#')[0])])].filter(id => !imgs[id]);
+  const ids = [...new Set([...(b.tx || []), ...(s.tx || []), ...Object.values(s.ix || {}).filter(r => !/^https:/.test(r)).map(r => r.split('||')[0].split('#')[0]).filter(Boolean)])].filter(id => !imgs[id]);
   let changed = false;
   if (ids.length) { await Promise.all(ids.map(loadSet)); changed = true; }
   if (!pp[ppKey(s, b)] && !isRep(s) && s.id !== 'sv2a-151-jap-2023' && b.cards.some(c => !imageFor(s, b, c))) { await loadPP(s, b); changed = true; }
