@@ -709,13 +709,13 @@ async function computeValue(force) {
   if (S.page !== 'valeur') return;
   renderValue(list);
 }
-function valueTotals(list) { let tot = 0, no = 0; const per = {}, rows = []; list.forEach(([s, b, c, g]) => { const v = priceOf(s, b, c); if (v == null) { no++; return; } tot += v; per[g.id] = (per[g.id] || 0) + v; rows.push([v, g, s, b, c]); }); rows.sort((a, z) => z[0] - a[0]); return {tot, no, per, rows}; }
+function valueTotals(list) { let tot = 0, no = 0, jp = 0; const per = {}, rows = []; list.forEach(([s, b, c, g]) => { const v = priceOf(s, b, c); if (v == null) { no++; if (s.id === 'sv2a-151-jap-2023') jp++; return; } tot += v; per[g.id] = (per[g.id] || 0) + v; rows.push([v, g, s, b, c]); }); rows.sort((a, z) => z[0] - a[0]); return {tot, no, jp, per, rows}; }
 function renderValue(list) {
-  const box = $('#valueBox'); if (!box) return; const {tot, no, per, rows} = valueTotals(list);
+  const box = $('#valueBox'); if (!box) return; const {tot, no, jp, per, rows} = valueTotals(list);
   const h = store.get('hist', {}), d = today(); if (h[d]) { h[d].v = Math.round(tot * 100) / 100; store.set('hist', h); if (!VIEW) { store.set('dirty', true); if (SYNC.user) push(); } }
   const max = Math.max(...Object.values(per), 1);
   box.innerHTML = `<div class="kpis"><div class="kpi"><small>Valeur estimée de ta collection</small><b>${eur(tot)}</b><small>prix tendance Cardmarket</small></div>
-    <div class="kpi"><small>Cartes estimées</small><b>${(list.length - no).toLocaleString('fr-FR')}</b><small>${no ? no + ' sans prix connu' : 'toutes ont un prix'}</small></div>
+    <div class="kpi"><small>Cartes estimées</small><b>${(list.length - no).toLocaleString('fr-FR')}</b><small>${no ? no + ' sans prix connu' + (jp ? ` (dont ${jp} du 151 japonais)` : '') : 'toutes ont un prix'}</small></div>
     <div class="kpi"><small>Prix moyen par carte</small><b>${eur(list.length - no ? tot / (list.length - no) : 0)}</b></div></div>
     <section><h3>Tes 10 cartes les plus chères</h3><div class="grid">${rows.slice(0, 10).map(([v, g, s, b, c], i) => cardHTML(s, b, c, i, g, s.name)).join('')}</div></section>
     <section><h3>Valeur par ère</h3><div class="rows">${DATA.groups.filter(g => per[g.id]).sort((a, z) => per[z.id] - per[a.id]).map(g => `<button class="row" data-era="${g.id}" style="--c:${g.color}"><span>${esc(g.label)}</span><div class="bar"><i data-w="${per[g.id] / max * 100}%"></i></div><b>${eur(per[g.id])}</b></button>`).join('')}</div></section>
