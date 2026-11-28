@@ -132,6 +132,31 @@ h3{font-size:22px;margin-bottom:10px}
 .ck p{margin:0;font-size:14px;color:var(--mute)}
 .ck button{margin-top:10px;min-height:40px;padding:6px 14px;border-radius:10px;border:0;background:var(--red);color:#fff;font-weight:600}
 .save{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.wish{position:absolute;bottom:44px;right:6px;width:32px;height:32px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;display:grid;place-items:center;font-size:17px;line-height:1;z-index:4;opacity:0;transition:opacity .2s,transform .2s}
+.slot:hover .wish,.wish:focus-visible,.wish.on{opacity:1}
+.wish.on{background:#ffb400;color:#3a2600}
+.wish:active{transform:scale(.85)}
+@media(hover:none){.wish{opacity:.85;width:28px;height:28px}}
+.price{font-weight:700;color:var(--ink)}
+.quick{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.quick button{min-height:76px;border-radius:14px;border:1px solid var(--line);background:var(--soft);display:grid;gap:2px;place-content:center;text-align:center;font:600 16px Rubik;transition:transform .15s}
+.quick button:hover{transform:translateY(-2px)}
+.quick button span{font-size:24px}
+.quick button small{font:500 12px Inter;color:var(--mute)}
+.page{padding:20px max(4vw,14px) 60px;display:grid;gap:26px}
+.page .back{justify-self:start}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.kpi{border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:var(--soft)}
+.kpi b{display:block;font:800 clamp(24px,4vw,34px) Rubik;font-variant-numeric:tabular-nums}
+.kpi small{color:var(--mute);font-size:13px}
+.chart{width:100%;height:auto;border:1px solid var(--line);border-radius:14px;background:var(--soft)}
+.chart text{font:12px Inter;fill:var(--mute)}
+.bar2{height:10px;border-radius:5px;background:var(--line);overflow:hidden}.bar2 i{display:block;height:100%;background:var(--red)}
+.progress{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.progress i{display:block;height:100%;width:0;background:var(--red);transition:width .3s}
+.viewbar{position:sticky;top:0;z-index:30;background:#16161d;color:#fff;padding:10px max(4vw,14px);display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:14px}
+.viewbar a{color:#ffd23f}
+.sharebox{display:grid;gap:10px}.sharebox input{height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px;font-size:15px;width:100%}
+.viewmode .noview,.viewmode #fresh{display:none!important}
 .editbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px max(4vw,14px) 0;padding:10px 14px;border-radius:12px;background:#fff4d6;color:#5a4300;border:1px solid #f0d58a;font-size:14px;animation:fade .3s both}
 .editbar b{font-family:Rubik}
 .editing .slot .card{outline:2px dashed var(--era,#e3350d);outline-offset:3px}
@@ -242,10 +267,14 @@ const KEY = 'collection-pokemon-v1';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ink = hex => { const n = parseInt(hex.slice(1), 16), r = n >> 16, g = n >> 8 & 255, b = n & 255; return (r*299 + g*587 + b*114) / 1000 > 150 ? '#16161d' : '#ffffff'; };
-const store = { get(k, d) { try { const v = localStorage.getItem(KEY + ':' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
-                set(k, v) { try { localStorage.setItem(KEY + ':' + k, JSON.stringify(v)); return true; } catch (e) { return false; } } };
+const VIEW = (location.hash.match(/^#voir=([\w-]{6,40})/) || [])[1] || null;   // lien de partage : lecture seule
+const VIEWDATA = {};
+const store = { get(k, d) { if (VIEW && ['owned', 'added', 'custom', 'edits', 'wish', 'hist', 'dirty'].includes(k)) return k in VIEWDATA ? VIEWDATA[k] : d;
+                  try { const v = localStorage.getItem(KEY + ':' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+                set(k, v) { if (VIEW && ['owned', 'added', 'custom', 'edits', 'wish', 'hist', 'dirty', 'lastSync'].includes(k)) { VIEWDATA[k] = v; return true; }
+                  try { localStorage.setItem(KEY + ':' + k, JSON.stringify(v)); return true; } catch (e) { return false; } } };
 let DATA = null;
-const S = {era: 'home', series: null, block: 0, filter: 'all', q: '', edit: false};
+const S = {era: 'home', series: null, block: 0, filter: 'all', q: '', edit: false, page: null, prices: false};
 try { Object.keys(localStorage).filter(k => k.startsWith(KEY + ':set:') || k.startsWith(KEY + ':pp:')).forEach(k => localStorage.removeItem(k)); } catch (e) {}
 const over = store.get('owned', {});
 const imgs = {};            // tcgdex set id -> {map:{norm:imageBase}, logo, ok}
@@ -425,9 +454,10 @@ function cardHTML(s, b, c, i, g, where) {
       <div class="stamp"><svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="27"/><path d="M17 31l9 9 17-19"/></svg></div>
     </button>
     ${img ? `<button class="zoom" type="button" data-zoom="${esc(img.f)}" data-name="${esc(c[1])}" aria-label="Agrandir ${esc(c[1])}"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 11l4 4M5 7h4M7 5v4" stroke="currentColor" stroke-width="2"/></svg></button>` : ''}
+    ${!VIEW && !S.edit && !isRep(s) ? `<button class="wish ${wished(s, b, c) ? 'on' : ''}" type="button" data-wish="1" data-s="${esc(s.id)}" data-b="${s.blocks.indexOf(b)}" data-c="${b.cards.indexOf(c)}" aria-pressed="${wished(s, b, c)}" aria-label="${wished(s, b, c) ? 'Retirer de' : 'Ajouter à'} ma liste de souhaits">${wished(s, b, c) ? '★' : '☆'}</button>` : ''}
     ${c[3] === '' ? '<span class="new">ajoutée</span>' : ''}${c._ed ? '<span class="edited">modifiée</span>' : ''}${S.edit && !isRep(s) ? '<span class="pen">✎</span>' : ''}
     ${typeof c[4] === 'string' && c[4].startsWith('c:') ? `<button class="del" type="button" data-del="${esc(c[4].slice(2))}" aria-label="Retirer ${esc(c[1])}">×</button>` : ''}
-    <div class="cap"><b>${esc(where ? where : c[1])}</b><span>${esc(c[0])}${b.total && !isRep(s) ? '/' + esc(b.total) : ''}</span></div></div>`;
+    <div class="cap"><b>${esc(where ? where : c[1])}</b><span>${S.prices && !isRep(s) ? priceTag(s, b, c) : esc(c[0]) + (b.total && !isRep(s) ? '/' + esc(b.total) : '')}</span></div></div>`;
 }
 
 function renderHome() {
@@ -438,12 +468,13 @@ function renderHome() {
   const col = {'corrigé': '#e07b00', 'ajouté': '#18b35a', 'à vérifier': '#c62828', 'ok': '#5b5bd6', 'nouveau': '#e3350d'};
   $('#main').innerHTML = `<div class="home view">
     <section class="hero">${ring(tot.o, tot.n, 'complété')}<div><h2>${tot.o.toLocaleString('fr-FR')} cartes dans ton classeur</h2><p>Sur ${tot.n.toLocaleString('fr-FR')} cartes françaises suivies, toutes variantes comprises. Touche une carte pour la valider, la loupe pour la voir en grand. Plus ${repCount()} cartes dans ton répertoire d’étrangères et de fausses.</p></div></section>
+    ${quickNav()}
     <section id="fresh" hidden><h3>Nouvelles séries disponibles</h3><div class="checks" id="freshList"></div></section>
     <section><h3>Progression par ère</h3><div class="rows">${DATA.groups.map(g => { const t = eraStats(g); if (!t.n) return ''; return `<button class="row" data-era="${g.id}" style="--c:${g.color};--k:${DATA.groups.indexOf(g)}"><span>${esc(g.label)}</span><div class="bar"><i data-w="${t.n ? Math.max(1.5, t.o / t.n * 100) : 0}%"></i></div><b>${t.o} / ${t.n}</b></button>`; }).join('')}</div></section>
     ${near.length ? `<section><h3>Les plus avancées</h3><div class="rows">${near.slice(0, 6).map(([p, g, s, t]) => `<button class="row" data-go="${esc(s.id)}" style="--c:${g.color}"><span>${esc(s.name)}</span><div class="bar"><i data-w="${p * 100}%"></i></div><b>${pct(t.o, t.n)}%</b></button>`).join('')}</div></section>` : ''}
-    <section id="syncSec"><h3>Synchronisation</h3><div class="sync" id="syncBox"></div></section>
-    <section><h3>Sauvegarde</h3><div class="save"><button class="ghost" id="export" type="button">Exporter ma collection</button><button class="ghost" id="import" type="button">Importer une sauvegarde</button><span class="pc" style="color:var(--mute);font-size:14px">Ta collection est enregistrée dans ce navigateur. Exporte-la de temps en temps pour la garder ou la passer sur un autre appareil.</span></div></section>
-    <section><h3>Vérification du tableur</h3><div class="checks">${(DATA.checks || []).map((k, i) => `<div class="ck" style="--t:${col[k.type] || '#777'};--k:${i}"><em>${esc(k.type)}</em><strong>${esc(k.serie)}</strong><p>${esc(k.texte)}</p></div>`).join('')}</div></section></div>`;
+    <section id="syncSec" class="noview"><h3>Synchronisation</h3><div class="sync" id="syncBox"></div></section>
+    <section class="noview"><h3>Sauvegarde</h3><div class="save"><button class="ghost" id="export" type="button">Exporter ma collection</button><button class="ghost" id="import" type="button">Importer une sauvegarde</button><span class="pc" style="color:var(--mute);font-size:14px">Ta collection est enregistrée dans ce navigateur. Exporte-la de temps en temps pour la garder ou la passer sur un autre appareil.</span></div></section>
+    <section class="noview"><h3>Vérification du tableur</h3><div class="checks">${(DATA.checks || []).map((k, i) => `<div class="ck" style="--t:${col[k.type] || '#777'};--k:${i}"><em>${esc(k.type)}</em><strong>${esc(k.serie)}</strong><p>${esc(k.texte)}</p></div>`).join('')}</div></section></div>`;
   animateIn($('#main'));
   renderSync();
   checkNewSets();
@@ -460,14 +491,16 @@ async function renderSeries() {
   $('#main').innerHTML = `<div class="view"><section class="band"><div>${logo ? `<img class="logo" alt="" src="${esc(logo)}.webp" onerror="this.remove()">` : ''}<h2 class="ttl">${esc(s.name)}${s._sym ? `<span class="sym"><img alt="Symbole de l'extension" src="${esc(s._sym)}" onerror="this.parentNode.remove()"></span>` : ''}</h2><p>${rep ? `Répertoire · ${t.n} carte${t.n > 1 ? 's' : ''} · ${s.id === 'fausses-cartes' ? 'les contrefaçons que tu as repérées' : 'tes cartes en langue étrangère'}` : `${esc(g.label)}${s.year ? ' · ' + esc(s.year) : ''} · ${t.o} / ${t.n} cartes toutes variantes${s.added ? ' · série ajoutée' : ''}`}</p></div>${rep ? `<div class="ring"><b><span>${t.n}<small>cartes</small></span></b></div>` : ring(t.o, t.n, 'série')}</section>
     <div class="tools">${rep ? '' : `<div class="tabs">${s.blocks.map((x, i) => { const u = stats(s, i); return `<button class="tab" data-block="${i}" aria-pressed="${i === S.block}">${esc(x.label)}<i>${u.o}/${u.n}</i></button>`; }).join('')}</div>
     <div class="seg">${[['all', 'Toutes'], ['miss', 'Manquantes'], ['own', 'Possédées']].map(([k, l]) => `<button data-filter="${k}" aria-pressed="${S.filter === k}">${l}</button>`).join('')}</div>
-    <button class="ghost" id="copy" type="button">Copier les manquantes</button><button class="ghost" id="editMode" type="button" aria-pressed="${S.edit}">${S.edit ? '✓ Terminer les modifications' : '✎ Modifier la série'}</button>`}${CUSTOM_SERIES.includes(s.id) ? '<button class="addbtn" id="addOpen" type="button">＋ Ajouter une carte</button>' : ''}</div>
+    <button class="ghost" id="copy" type="button">Copier les manquantes</button><button class="ghost" id="pricesBtn" type="button" aria-pressed="${S.prices}">${S.prices ? '€ Masquer les prix' : '€ Voir les prix'}</button>${VIEW ? '' : `<button class="ghost" id="editMode" type="button" aria-pressed="${S.edit}">${S.edit ? '✓ Terminer les modifications' : '✎ Modifier la série'}</button>`}`}${CUSTOM_SERIES.includes(s.id) ? '<button class="addbtn" id="addOpen" type="button">＋ Ajouter une carte</button>' : ''}</div>
     ${CUSTOM_SERIES.includes(s.id) && S.adding ? addForm(s) : ''}
     ${S.edit && !rep ? `<div class="editbar"><b>Mode édition</b><span>Touche une carte pour changer son numéro, son nom ou son image, ou pour la supprimer.</span><button class="addbtn" type="button" id="editAdd">＋ Ajouter une carte dans « ${esc(b.label)} »</button></div>` : ''}
+    ${S.prices && !rep ? `<div class="editbar" style="background:var(--soft);color:var(--ink);border-color:var(--line)" id="blockValue">${blockValueHTML(s, b)}</div>` : ''}
     <div class="grid ${S.edit && !rep ? 'editing' : ''}" id="grid">${list.length ? list.map((c, i) => cardHTML(s, b, c, i, g)).join('') : `<p class="empty">${S.filter === 'miss' ? 'Variante complète, bravo !' : 'Aucune carte ici pour l’instant.'}</p>`}</div></div>`;
   animateIn($('#main'));
   const want = S.series + '/' + S.block;
   const a = await ensureImages(s, b), c = await ensureSymbol(s);
-  if ((a || c) && S.series + '/' + S.block === want && !S.q) renderSeries();
+  if ((a || c) && S.series + '/' + S.block === want && !S.q) return renderSeries();
+  if (S.prices && !isRep(s)) loadPrices(b.cards.map(x => [s, b, x]), () => { if (S.series + '/' + S.block === want && !S.q && !S.page) { document.querySelectorAll('#grid .slot').forEach(el => { const btn = el.querySelector('.card'); if (!btn) return; const cc = b.cards[+btn.dataset.c]; const sp = el.querySelector('.cap > span'); if (cc && sp) sp.innerHTML = priceTag(s, b, cc); }); const bv = $('#blockValue'); if (bv) bv.innerHTML = blockValueHTML(s, b); } });
 }
 
 function renderSearch() {
@@ -485,6 +518,7 @@ function renderSearch() {
 function render() {
   renderEras();
   if (S.q.trim().length >= 2) return renderSearch();
+  if (S.page) return renderPage();
   if (S.era === 'home' || !S.series) { document.documentElement.style.setProperty('--era', '#e3350d'); return renderHome(); }
   renderSeries();
 }
@@ -492,6 +526,7 @@ function render() {
 /* ---------- nouvelles séries (API TCGdex) ---------- */
 const SERIE_TO_GROUP = {base: 'wizards', neo: 'wizards', ecard: 'wizards', ex: 'ex', dp: 'dp', pl: 'pl', hgss: 'hgss', col: 'hgss', bw: 'nb', xy: 'xy', sm: 'sl', swsh: 'eb', sv: 'ev', me: 'me'};
 async function checkNewSets() {
+  if (VIEW) return;
   const known = new Set(DATA.groups.flatMap(g => g.series.flatMap(s => [...(s.tx || []), ...s.blocks.flatMap(b => b.tx || [])])));
   const ignored = new Set(store.get('ignored', []));
   let list = store.get('setlist', null);
@@ -542,7 +577,7 @@ function renderSync() {
     ${SYNC.msg ? `<p style="margin:0;color:var(--mute)">${esc(SYNC.msg)}</p>` : ''}
     <div class="save"><button class="ghost" type="button" id="syncNow">Synchroniser maintenant</button><button class="ghost" type="button" id="logout">Se déconnecter</button></div>`;
 }
-function localPayload() { return {owned: over, added: store.get('added', []), custom: store.get('custom', []), edits: store.get('edits', [])}; }
+function localPayload() { return {owned: over, added: store.get('added', []), custom: store.get('custom', []), edits: store.get('edits', []), wish: store.get('wish', {}), hist: store.get('hist', {}), share: store.get('share', null)}; }
 /* corrections de la collection (numéros / noms) : on déplace les cases cochées vers la bonne carte */
 function migrateOwned(o) {
   let n = 0;
@@ -556,6 +591,9 @@ function applyRemote(data) {
   if (Array.isArray(data.added)) { store.set('added', data.added); mergeAdded(data.added); }
   if (Array.isArray(data.custom)) { store.set('custom', data.custom); }
   if (Array.isArray(data.edits)) store.set('edits', data.edits);
+  if (data.wish && typeof data.wish === 'object') { migrateOwned(data.wish); store.set('wish', data.wish); }
+  if (data.hist && typeof data.hist === 'object') store.set('hist', Object.assign({}, data.hist, store.get('hist', {})));
+  if (data.share && !store.get('share', null)) store.set('share', data.share);
   rebuild();
 }
 function mergeInto(remote) {   // modifs locales non envoyées gagnent sur la version en ligne
@@ -567,7 +605,9 @@ function mergeInto(remote) {   // modifs locales non envoyées gagnent sur la ve
   const custom = [...(remote.custom || []), ...store.get('custom', []).filter(x => !cids.has(x.id))];
   const em = {}; [...(remote.edits || []), ...store.get('edits', [])].forEach(x => { if (!em[x.id] || (x.ts || 0) >= (em[x.id].ts || 0)) em[x.id] = x; });
   const edits = Object.values(em).sort((a, b) => a.ts - b.ts);
-  return {owned: merged, added, custom, edits};
+  const wish = JSON.parse(JSON.stringify(remote.wish || {})); for (const [sid, o] of Object.entries(store.get('wish', {}))) wish[sid] = Object.assign(wish[sid] || {}, o);
+  const hist = Object.assign({}, remote.hist || {}, store.get('hist', {}));
+  return {owned: merged, added, custom, edits, wish, hist, share: store.get('share', null) || remote.share || null};
 }
 async function pull() {
   if (!SYNC.sb || !SYNC.user) return;
@@ -593,11 +633,12 @@ async function push(now) {
       const {error} = await SYNC.sb.from('collections').upsert({user_id: SYNC.user.id, data: localPayload(), updated_at});
       if (error) throw error;
       store.set('dirty', false); store.set('lastSync', updated_at); setSync('ok');
+      const sh = store.get('share', null); if (sh && sh.id) SYNC.sb.from('shares').upsert({id: sh.id, user_id: SYNC.user.id, data: sharePayload(), updated_at}).then(() => {}, () => {});
     } catch (e) { setSync('err', 'Envoi impossible pour le moment, je réessaierai.'); pushT = setTimeout(() => push(), 15000); }
   };
   if (now) return run(); pushT = setTimeout(run, 1500);
 }
-function markDirty() { store.set('dirty', true); if (SYNC.user) push(); }
+function markDirty() { if (VIEW) return; snapHist(); store.set('dirty', true); if (SYNC.user) push(); }
 async function startSync() {
   if (!SYNC.on) return;
   try {
@@ -618,6 +659,163 @@ document.addEventListener('submit', async e => {
   const {error} = await SYNC.sb.auth.signInWithOtp({email: mail, options: {emailRedirectTo: location.origin + location.pathname}});
   setSync('off', error ? 'Impossible d’envoyer le lien : ' + (error.message || 'erreur') : `Lien envoyé à ${mail}. Ouvre-le sur cet appareil pour te connecter.`);
 });
+
+/* ---------- liste de souhaits ---------- */
+const wishMap = () => store.get('wish', {});
+const wished = (s, b, c) => { const w = wishMap()[s.id]; return !!(w && w[key(b, c)]); };
+function toggleWish(s, b, c) { const w = wishMap(), o = w[s.id] || (w[s.id] = {}), k = key(b, c), on = !o[k]; if (on) o[k] = Date.now(); else delete o[k]; if (!Object.keys(o).length) delete w[s.id]; store.set('wish', w); markDirty(); return on; }
+function wishList() { const out = [], w = wishMap();
+  for (const g of DATA.groups) for (const s of g.series) { const o = w[s.id]; if (!o) continue; for (const b of s.blocks) for (const c of b.cards) if (o[key(b, c)]) out.push([g, s, b, c, o[key(b, c)]]); }
+  return out.sort((a, z) => (a[3] && owned(a[1], a[2], a[3])) - (z[3] && owned(z[1], z[2], z[3])) || z[4] - a[4]); }
+
+/* ---------- prix (Cardmarket, via TCGdex) ---------- */
+const PX_TTL = 3 * 864e5;
+let PX = store.get('px', {});
+function cardId(s, b, c) { const im = imageFor(s, b, c); if (!im) return null; const m = String(im.t).match(/assets\.tcgdex\.net\/(fr|ja)\/[^/]+\/([^/]+)\/([^/]+)\/low/); return m && m[1] === 'fr' ? m[2] + '-' + m[3] : null; }
+function priceOf(s, b, c) { const id = cardId(s, b, c), p = id && PX[id]; if (!p) return null; const rev = vclass(b.label) === 'v-reverse'; const v = rev ? (p[1] ?? p[0]) : (p[0] ?? p[1]); return v == null ? null : v; }
+const eur = v => v == null ? '—' : v.toLocaleString('fr-FR', {style: 'currency', currency: 'EUR', minimumFractionDigits: v < 100 ? 2 : 0, maximumFractionDigits: v < 100 ? 2 : 0});
+function priceTag(s, b, c) { const id = cardId(s, b, c); if (!id) return '<span title="Pas de prix pour cette carte">—</span>'; const p = PX[id]; if (!p) return '…'; const v = priceOf(s, b, c); return v == null ? '—' : `<span class="price">${eur(v)}</span>`; }
+function blockValueHTML(s, b) { let own = 0, miss = 0, no = 0; b.cards.forEach(c => { const v = priceOf(s, b, c); if (v == null) { no++; return; } if (owned(s, b, c)) own += v; else miss += v; });
+  return `<b>Prix Cardmarket (tendance)</b><span>Tes cartes de « ${esc(b.label)} » : <b>${eur(own)}</b> · Les manquantes : <b>${eur(miss)}</b>${no ? ` · ${no} sans prix` : ''}</span>`; }
+let pxSave = null;
+async function loadPrices(list, onProgress) {
+  const now = Date.now(), ids = [...new Set(list.map(([s, b, c]) => cardId(s, b, c)).filter(id => id && !(PX[id] && now - PX[id][2] < PX_TTL)))];
+  let i = 0, done = 0;
+  const worker = async () => { while (i < ids.length) { const id = ids[i++];
+    try { const j = await fetch(`${API}/cards/${encodeURIComponent(id)}`).then(r => r.ok ? r.json() : null); const cm = j && j.pricing && j.pricing.cardmarket;
+      PX[id] = [cm ? (cm.trend ?? cm.avg ?? null) : null, cm ? (cm['trend-holo'] ?? cm['avg-holo'] ?? null) : null, now]; } catch (e) {}
+    done++; if (onProgress && (done % 15 === 0 || done === ids.length)) onProgress(done, ids.length); } };
+  await Promise.all(Array.from({length: 6}, worker));
+  clearTimeout(pxSave); pxSave = setTimeout(() => { if (!store.set('px', PX)) { PX = Object.fromEntries(Object.entries(PX).slice(-4000)); store.set('px', PX); } }, 500);
+  if (onProgress && !ids.length) onProgress(0, 0);
+}
+function ownedCards() { const out = []; for (const g of DATA.groups) for (const s of g.series) { if (isRep(s)) continue; for (const b of s.blocks) for (const c of b.cards) if (owned(s, b, c)) out.push([s, b, c, g]); } return out; }
+async function ensureImagesFor(list) { const seen = new Set(); for (const [s, b] of list) { const k = s.id + '/' + b.label; if (seen.has(k)) continue; seen.add(k); await ensureImages(s, b); } }
+async function computeValue(force) {
+  const box = $('#valueBox'); if (!box) return;
+  const list = ownedCards();
+  box.innerHTML = `<p>Récupération des prix de tes ${list.length} cartes…</p><div class="progress"><i id="vp"></i></div>`;
+  await ensureImagesFor(list);
+  if (force) list.forEach(([s, b, c]) => { const id = cardId(s, b, c); if (id && PX[id]) PX[id][2] = 0; });
+  await loadPrices(list, (d, n) => { const el = $('#vp'); if (el) el.style.width = (n ? d / n * 100 : 100) + '%'; });
+  if (S.page !== 'valeur') return;
+  renderValue(list);
+}
+function valueTotals(list) { let tot = 0, no = 0; const per = {}, rows = []; list.forEach(([s, b, c, g]) => { const v = priceOf(s, b, c); if (v == null) { no++; return; } tot += v; per[g.id] = (per[g.id] || 0) + v; rows.push([v, g, s, b, c]); }); rows.sort((a, z) => z[0] - a[0]); return {tot, no, per, rows}; }
+function renderValue(list) {
+  const box = $('#valueBox'); if (!box) return; const {tot, no, per, rows} = valueTotals(list);
+  const h = store.get('hist', {}), d = today(); if (h[d]) { h[d].v = Math.round(tot * 100) / 100; store.set('hist', h); if (!VIEW) { store.set('dirty', true); if (SYNC.user) push(); } }
+  const max = Math.max(...Object.values(per), 1);
+  box.innerHTML = `<div class="kpis"><div class="kpi"><small>Valeur estimée de ta collection</small><b>${eur(tot)}</b><small>prix tendance Cardmarket</small></div>
+    <div class="kpi"><small>Cartes estimées</small><b>${(list.length - no).toLocaleString('fr-FR')}</b><small>${no ? no + ' sans prix connu' : 'toutes ont un prix'}</small></div>
+    <div class="kpi"><small>Prix moyen par carte</small><b>${eur(list.length - no ? tot / (list.length - no) : 0)}</b></div></div>
+    <section><h3>Tes 10 cartes les plus chères</h3><div class="grid">${rows.slice(0, 10).map(([v, g, s, b, c], i) => cardHTML(s, b, c, i, g, s.name)).join('')}</div></section>
+    <section><h3>Valeur par ère</h3><div class="rows">${DATA.groups.filter(g => per[g.id]).sort((a, z) => per[z.id] - per[a.id]).map(g => `<button class="row" data-era="${g.id}" style="--c:${g.color}"><span>${esc(g.label)}</span><div class="bar"><i data-w="${per[g.id] / max * 100}%"></i></div><b>${eur(per[g.id])}</b></button>`).join('')}</div></section>
+    <p style="color:var(--mute);font-size:13px;margin:0">Prix moyens de vente sur Cardmarket (version française quand elle existe), mis à jour chaque jour par TCGdex. Les reverses utilisent le prix reverse. C'est une estimation : l'état de tes cartes compte beaucoup.</p>`;
+  animateIn(box);
+}
+
+/* ---------- historique (pour les statistiques) ---------- */
+const today = () => new Date().toISOString().slice(0, 10);
+function ownedCount() { let n = 0, t = 0; for (const g of DATA.groups) { const e = eraStats(g); n += e.o; t += e.n; } return [n, t]; }
+function snapHist() { if (VIEW || !DATA) return; const h = store.get('hist', {}), d = today(), [o, t] = ownedCount(); const prev = h[d] || {}; h[d] = Object.assign({}, prev, {o, t}); store.set('hist', h); }
+
+/* ---------- pages : valeur, souhaits, statistiques, partage ---------- */
+const PAGES = {valeur: 'Valeur', souhaits: 'Liste de souhaits', stats: 'Statistiques', partager: 'Partager'};
+function openPage(p) { S.page = p; S.q = ''; $('#q').value = ''; S.edit = false; try { if (!VIEW) history.replaceState(null, '', '#' + p); } catch (e) {} render(); scrollTo({top: 0, behavior: 'smooth'}); }
+function quickNav() { return `<div class="quick">${[['valeur', '€', 'Valeur', 'prix Cardmarket'], ['souhaits', '★', 'Souhaits', wishList().length + ' carte(s)'], ['stats', '📊', 'Statistiques', 'ta progression'], ...(VIEW ? [] : [['partager', '🔗', 'Partager', 'lien en lecture seule']])].map(([k, i, l, sm]) => `<button type="button" data-page="${k}"><span>${i}</span>${l}<small>${esc(sm)}</small></button>`).join('')}</div>`; }
+function renderPage() {
+  document.documentElement.style.setProperty('--era', '#e3350d');
+  const p = S.page, head = `<button class="ghost back" type="button" data-era="home">← Accueil</button><h2 style="font-size:clamp(28px,4vw,40px);margin:0">${esc(PAGES[p])}</h2>`;
+  if (p === 'valeur') { $('#main').innerHTML = `<div class="page view">${head}<div id="valueBox"></div>${VIEW ? '' : '<button class="ghost" type="button" id="calcValue" style="justify-self:start">Actualiser les prix</button>'}</div>`; computeValue(false); return; }
+  if (p === 'souhaits') { const l = wishList(); let tot = 0, nb = 0; const missing = l.filter(([g, s, b, c]) => !owned(s, b, c));
+    $('#main').innerHTML = `<div class="page view">${head}
+      <p style="margin:0;color:var(--mute)">${VIEW ? 'Les cartes que ce collectionneur recherche.' : 'Touche l’étoile ☆ sur n’importe quelle carte pour l’ajouter ici. Les cartes que tu possèdes déjà passent en bas de la liste.'}</p>
+      <div class="kpis"><div class="kpi"><small>Cartes recherchées</small><b>${missing.length}</b><small>${l.length - missing.length} déjà trouvée(s)</small></div><div class="kpi"><small>Budget estimé</small><b id="wishTot">…</b><small>prix tendance Cardmarket</small></div></div>
+      ${l.length && !VIEW ? '<button class="ghost" type="button" id="copyWish" style="justify-self:start">Copier ma liste</button>' : ''}
+      <div class="grid" id="grid">${l.length ? l.map(([g, s, b, c], i) => cardHTML(s, b, c, i, g, s.name + ' · ' + b.label)).join('') : '<p class="empty">Aucune carte dans ta liste pour l’instant.</p>'}</div></div>`;
+    animateIn($('#main'));
+    (async () => { await ensureImagesFor(l.map(([g, s, b, c]) => [s, b])); if (S.page !== 'souhaits') return; render0Wish(l); await loadPrices(l.map(([g, s, b, c]) => [s, b, c])); if (S.page === 'souhaits') render0Wish(l); })();
+    return; }
+  if (p === 'stats') return renderStats(head);
+  if (p === 'partager') return renderShare(head);
+}
+function render0Wish(l) { const g = $('#grid'); if (!g) return; g.innerHTML = l.map(([gg, s, b, c], i) => cardHTML(s, b, c, i, gg, s.name + ' · ' + b.label)).join('');
+  let tot = 0; l.forEach(([gg, s, b, c]) => { if (!owned(s, b, c)) { const v = priceOf(s, b, c); if (v != null) tot += v; } }); const t = $('#wishTot'); if (t) t.textContent = eur(tot);
+  g.querySelectorAll('.cap > span').forEach((sp, i) => { if (!l[i]) return; const [, s, b, c] = l[i]; sp.innerHTML = priceTag(s, b, c); }); }
+function copyWish() { const l = wishList().filter(([g, s, b, c]) => !owned(s, b, c));
+  const txt = 'Cartes Pokémon que je recherche :\n' + l.map(([g, s, b, c]) => { const v = priceOf(s, b, c); return `- ${c[1]} n°${c[0]}${b.total ? '/' + b.total : ''} (${s.name}, ${b.label})${v != null ? ' ~' + eur(v) : ''}`; }).join('\n');
+  navigator.clipboard.writeText(txt).then(() => toast('Liste copiée'), () => toast('Copie impossible ici')); }
+function renderStats(head) {
+  const [o, t] = ownedCount(); let done = 0, started = 0, ser = 0; const best = [], vars = {};
+  DATA.groups.forEach(g => g.series.forEach(s => { if (isRep(s)) return; ser++; const st = stats(s); if (st.o) started++; if (st.n && st.o === st.n) done++; if (st.o) best.push([st.p, g, s, st]);
+    s.blocks.forEach(b => { const k = (tagOf(b.label) || ['', 'Normale'])[1].replace(/Holo logo/, 'Holo'); const v = vars[k] || (vars[k] = {o: 0, n: 0}); b.cards.forEach(c => { v.n++; if (owned(s, b, c)) v.o++; }); }); }));
+  best.sort((a, z) => z[0] - a[0]);
+  const h = store.get('hist', {}), days = Object.keys(h).sort(), last30 = days.filter(d => d >= new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10));
+  const gain30 = last30.length ? o - (h[last30[0]].o || 0) : 0;
+  const eras = DATA.groups.map(g => [g, eraStats(g)]).filter(([g, e]) => e.n);
+  $('#main').innerHTML = `<div class="page view">${head}
+    <div class="kpis"><div class="kpi"><small>Cartes possédées</small><b>${o.toLocaleString('fr-FR')}</b><small>sur ${t.toLocaleString('fr-FR')} (${pct(o, t)}%)</small></div>
+      <div class="kpi"><small>Ces 30 derniers jours</small><b>${gain30 >= 0 ? '+' : ''}${gain30}</b><small>cartes ajoutées</small></div>
+      <div class="kpi"><small>Séries commencées</small><b>${started}</b><small>sur ${ser} · ${done} complète(s)</small></div>
+      <div class="kpi"><small>Souhaits</small><b>${wishList().length}</b><small>cartes dans ta liste</small></div></div>
+    <section><h3>Ta progression</h3>${histChart(h, days)}</section>
+    <section><h3>Par ère</h3><div class="rows">${eras.map(([g, e]) => `<button class="row" data-era="${g.id}" style="--c:${g.color}"><span>${esc(g.label)}</span><div class="bar"><i data-w="${Math.max(1.5, e.o / e.n * 100)}%"></i></div><b>${e.o} / ${e.n}</b></button>`).join('')}</div></section>
+    <section><h3>Par variante</h3><div class="rows">${Object.entries(vars).sort((a, z) => z[1].n - a[1].n).map(([k, v]) => `<div class="row" style="--c:var(--red)"><span>${esc(k)}</span><div class="bar"><i data-w="${Math.max(1.5, v.o / v.n * 100)}%"></i></div><b>${v.o} / ${v.n}</b></div>`).join('')}</div></section>
+    <section><h3>Tes séries les plus avancées</h3><div class="rows">${best.slice(0, 10).map(([p, g, s, st]) => `<button class="row" data-go="${esc(s.id)}" style="--c:${g.color}"><span>${esc(s.name)}</span><div class="bar"><i data-w="${p * 100}%"></i></div><b>${pct(st.o, st.n)}%</b></button>`).join('')}</div></section></div>`;
+  animateIn($('#main'));
+}
+function histChart(h, days) {
+  if (days.length < 2) return `<p style="color:var(--mute);margin:0">Ta courbe de progression se remplit au fil des jours : chaque jour où tu coches des cartes est enregistré (depuis le ${new Date((days[0] || today()) + 'T12:00').toLocaleDateString('fr-FR')}). Reviens dans quelques jours !</p>`;
+  const W = 720, H = 220, P = 34, xs = days.map(d => +new Date(d + 'T12:00')), x0 = xs[0], x1 = xs[xs.length - 1] || x0 + 1, ys = days.map(d => h[d].o || 0), y0 = Math.min(...ys), y1 = Math.max(...ys, y0 + 1);
+  const X = v => P + (v - x0) / (x1 - x0 || 1) * (W - 2 * P), Y = v => H - P - (v - y0) / (y1 - y0 || 1) * (H - 2 * P);
+  const pts = days.map((d, i) => `${X(xs[i]).toFixed(1)},${Y(ys[i]).toFixed(1)}`).join(' ');
+  const fmt = d => new Date(d + 'T12:00').toLocaleDateString('fr-FR', {day: 'numeric', month: 'short'});
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Nombre de cartes possédées au fil du temps"><polyline points="${pts}" fill="none" stroke="var(--red)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>${days.map((d, i) => `<circle cx="${X(xs[i])}" cy="${Y(ys[i])}" r="4" fill="var(--red)"><title>${fmt(d)} : ${ys[i]} cartes</title></circle>`).join('')}
+    <text x="${P}" y="${H - 10}">${fmt(days[0])}</text><text x="${W - P}" y="${H - 10}" text-anchor="end">${fmt(days[days.length - 1])}</text><text x="${P}" y="${P - 12}">${y1} cartes</text><text x="${P}" y="${H - P + 16}">${y0}</text></svg>`;
+}
+
+/* ---------- partage : lien public en lecture seule ---------- */
+function sharePayload() { return {owned: over, added: store.get('added', []), custom: store.get('custom', []), edits: store.get('edits', []), wish: store.get('wish', {}), hist: store.get('hist', {}), name: (store.get('share', {}) || {}).name || ''}; }
+const shareUrl = id => location.origin + location.pathname + '#voir=' + id;
+function renderShare(head) {
+  const sh = store.get('share', null);
+  let body;
+  if (!SYNC.user) body = `<p style="margin:0">Pour partager ta collection, connecte d’abord la synchronisation (en bas de l’accueil) : le lien affiche ta collection telle qu’elle est enregistrée en ligne.</p><button class="ghost" type="button" data-era="home" style="justify-self:start">Aller à la synchronisation</button>`;
+  else if (sh && sh.id) body = `<p style="margin:0">Ton lien est actif. Toute personne qui l’ouvre voit ta collection, tes statistiques, sa valeur et ta liste de souhaits, <b>sans pouvoir rien modifier</b>. Il se met à jour tout seul quand tu coches des cartes.</p>
+      <input id="shareUrl" readonly value="${esc(shareUrl(sh.id))}" onclick="this.select()">
+      <div class="save"><button class="go" type="button" id="shareCopy" style="min-height:44px;padding:6px 16px;border-radius:10px;border:0;background:var(--red);color:#fff;font-weight:600">Copier le lien</button>${navigator.share ? '<button class="ghost" type="button" id="shareNative">Envoyer…</button>' : ''}<button class="ghost" type="button" id="shareStop">Désactiver le lien</button></div>`;
+  else body = `<p style="margin:0">Crée un lien pour montrer ta collection à tes amis : ils verront tes cartes, tes statistiques, la valeur et ta liste de souhaits, <b>en lecture seule</b>.</p>
+      <label style="display:grid;gap:4px;font-size:13px;color:var(--mute)">Nom affiché (facultatif)<input id="shareName" maxlength="40" placeholder="ex. Alex" style="height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px;font-size:16px"></label>
+      <button class="go" type="button" id="shareCreate" style="justify-self:start;min-height:44px;padding:6px 16px;border-radius:10px;border:0;background:var(--red);color:#fff;font-weight:600">Créer mon lien de partage</button>`;
+  $('#main').innerHTML = `<div class="page view">${head}<div class="sharebox">${body}</div></div>`; animateIn($('#main'));
+}
+async function createShare() {
+  if (!SYNC.user) return; const name = ($('#shareName') || {}).value || '';
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(9)), x => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join('');
+  store.set('share', {id, name: name.trim().slice(0, 40)});
+  const {error} = await SYNC.sb.from('shares').upsert({id, user_id: SYNC.user.id, data: sharePayload(), updated_at: new Date().toISOString()});
+  if (error) { store.set('share', null); toast('Le partage n’est pas encore disponible : ' + (error.message || 'erreur')); return; }
+  markDirty(); render(); toast('Lien de partage créé');
+}
+async function stopShare() { const sh = store.get('share', null); if (!sh || !confirm('Désactiver le lien ? Les personnes qui l’ont ne pourront plus voir ta collection.')) return;
+  await SYNC.sb.from('shares').delete().eq('id', sh.id); store.set('share', null); markDirty(); render(); toast('Lien désactivé'); }
+async function startView() {
+  document.body.classList.add('viewmode');
+  document.body.insertAdjacentHTML('afterbegin', `<div class="viewbar" id="viewbar">👀 <span>Chargement de la collection partagée…</span></div>`);
+  try {
+    if (!CFG.url) throw 0;
+    const r = await fetch(`${CFG.url}/rest/v1/shares?id=eq.${encodeURIComponent(VIEW)}&select=data,updated_at`, {headers: {apikey: CFG.anonKey, Authorization: 'Bearer ' + CFG.anonKey}});
+    const rows = await r.json(); if (!Array.isArray(rows) || !rows.length) throw 0;
+    const d = rows[0].data || {};
+    VIEWDATA.added = d.added || []; VIEWDATA.custom = d.custom || []; VIEWDATA.edits = d.edits || []; VIEWDATA.wish = d.wish || {}; VIEWDATA.hist = d.hist || {};
+    Object.keys(over).forEach(k => delete over[k]); Object.assign(over, d.owned || {}); migrateOwned(over); migrateOwned(VIEWDATA.wish);
+    mergeAdded(VIEWDATA.added); rebuild();
+    $('#viewbar').innerHTML = `👀 <span>Collection de <b>${esc(d.name || 'un collectionneur')}</b> — lecture seule, mise à jour le ${new Date(rows[0].updated_at).toLocaleDateString('fr-FR')}</span> <a href="${location.pathname}">Ouvrir ma propre collection</a>`;
+    $('#syncSec') && ($('#syncSec').hidden = true);
+    render();
+  } catch (e) { $('#viewbar').innerHTML = '👀 <span>Ce lien de partage n’existe plus ou n’est pas valide.</span> <a href="' + location.pathname + '">Ouvrir l’appli</a>'; $('#main').innerHTML = ''; }
+}
 
 /* ---------- modifications faites dans l'appli (mode édition) ---------- */
 /* La liste de base vient de data.json ; tes modifications sont rejouées par-dessus à chaque chargement,
@@ -788,11 +986,11 @@ function lightbox(src, name) {
   d.addEventListener('click', e => { if (e.target === d || e.target.closest('button')) close(); });
   addEventListener('keydown', onKey); document.body.appendChild(d); d.querySelector('button').focus();
 }
-function go(id) { const [g] = findSeries(id); if (!g) return; if (S.series !== id) S.edit = false; S.era = g.id; S.series = id; S.block = 0; S.filter = 'all'; S.adding = false; S.q = ''; $('#q').value = ''; try { history.replaceState(null, '', '#' + id); } catch (e) {} render(); scrollTo({top: 0, behavior: 'smooth'}); }
+function go(id) { const [g] = findSeries(id); if (!g) return; S.page = null; if (S.series !== id) S.edit = false; S.era = g.id; S.series = id; S.block = 0; S.filter = 'all'; S.adding = false; S.q = ''; $('#q').value = ''; try { history.replaceState(null, '', '#' + id); } catch (e) {} render(); scrollTo({top: 0, behavior: 'smooth'}); }
 
 document.addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t) return;
-  if (t.dataset.era) { S.q = ''; $('#q').value = ''; S.era = t.dataset.era; const g = DATA.groups.find(x => x.id === S.era);
+  if (t.dataset.era) { S.page = null; S.q = ''; $('#q').value = ''; S.era = t.dataset.era; const g = DATA.groups.find(x => x.id === S.era);
     if (g) { const cur = g.series.find(s => s.id === S.series); go(cur ? cur.id : g.series[g.series.length - 1].id); } else { S.series = null; try { history.replaceState(null, '', '#accueil'); } catch (er) {} render(); } return; }
   if (t.dataset.series) return go(t.dataset.series);
   if (t.dataset.go) return go(t.dataset.go);
@@ -804,7 +1002,17 @@ document.addEventListener('click', e => {
   if (t.id === 'addCancel') { S.adding = false; return render(); }
   if (t.dataset.add) return addSet(t.dataset.add);
   if (t.dataset.ignore) { const ig = store.get('ignored', []); ig.push(t.dataset.ignore); store.set('ignored', ig); t.closest('.ck').remove(); return; }
-  if (t.classList.contains('card')) { if (t.classList.contains('rep')) return; if (S.edit && !S.q) return openEditor(t.dataset.s, +t.dataset.b, +t.dataset.c); return toggle(t); }
+  if (t.dataset.wish) { const [, ws] = findSeries(t.dataset.s), wb = ws.blocks[+t.dataset.b], wc = wb.cards[+t.dataset.c]; const on = toggleWish(ws, wb, wc);
+    t.classList.toggle('on', on); t.textContent = on ? '★' : '☆'; t.setAttribute('aria-pressed', on); toast(on ? `${wc[1]} ajoutée à ta liste de souhaits` : `${wc[1]} retirée de ta liste de souhaits`); if (S.page === 'souhaits') render(); return; }
+  if (t.dataset.page) return openPage(t.dataset.page);
+  if (t.id === 'pricesBtn') { S.prices = !S.prices; store.set('showPrices', S.prices); return render(); }
+  if (t.id === 'calcValue') return computeValue(true);
+  if (t.id === 'copyWish') return copyWish();
+  if (t.id === 'shareCreate') return createShare();
+  if (t.id === 'shareCopy') { const v = $('#shareUrl').value; navigator.clipboard.writeText(v).then(() => toast('Lien copié'), () => toast('Copie impossible ici')); return; }
+  if (t.id === 'shareNative') { navigator.share && navigator.share({title: 'Ma collection Pokémon', url: $('#shareUrl').value}).catch(() => {}); return; }
+  if (t.id === 'shareStop') return stopShare();
+  if (t.classList.contains('card')) { if (VIEW) return; if (t.classList.contains('rep')) return; if (S.edit && !S.q) return openEditor(t.dataset.s, +t.dataset.b, +t.dataset.c); return toggle(t); }
   if (t.id === 'editMode') { S.edit = !S.edit; S.filter = 'all'; render(); if (S.edit) toast('Mode édition : tes cartes ne se cochent plus tant qu’il est actif'); return; }
   if (t.id === 'editAdd') return openEditor(S.series, S.block, -1);
   if (t.id === 'tundo' && undo) { const u = undo; undo = null; $('#toast').classList.remove('on'); return u(); }
@@ -829,16 +1037,18 @@ $('#file').addEventListener('change', async e => {
 });
 let qt = null;
 $('#q').addEventListener('input', e => { clearTimeout(qt); qt = setTimeout(() => { S.q = e.target.value; render(); }, 180); });
-addEventListener('hashchange', () => { const h = location.hash.slice(1); if (/access_token/.test(h)) return; if (h && h !== S.series) { const [g] = findSeries(h); if (g) go(h); } });
+addEventListener('hashchange', () => { const h = location.hash.slice(1); if (/access_token/.test(h) || VIEW) return; if (PAGES[h]) { if (S.page !== h) openPage(h); return; } if (h === 'accueil' && (S.page || S.series)) { S.page = null; S.series = null; S.era = 'home'; render(); return; } if (h && h !== S.series) { const [g] = findSeries(h); if (g) go(h); } });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 fetch('data.json').then(r => r.json()).then(d => {
   DATA = d; mergeAdded(store.get('added', []));
   if (migrateOwned(over)) { store.set('owned', over); store.set('dirty', true); }
   rebuild();
+  S.prices = !!store.get('showPrices', false);
   const h = decodeURIComponent(location.hash.slice(1)), [g] = h ? findSeries(h) : [null];
-  if (g) { S.era = g.id; S.series = h; }
-  render(); startSync();
+  if (g) { S.era = g.id; S.series = h; } else if (PAGES[h]) S.page = h;
+  if (VIEW) return startView();
+  snapHist(); render(); startSync();
 }).catch(() => { $('#main').innerHTML = '<p class="empty">Impossible de charger la collection.</p>'; });
 }
 </script>
