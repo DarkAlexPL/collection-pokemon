@@ -62,6 +62,15 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-of
 .ring b small{display:block;font:500 12px Inter;text-align:center;margin-top:-4px}
 .tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:14px max(4vw,14px);border-bottom:1px solid var(--line)}
 .tabs{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 auto}
+.acts2{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.acts2>*{flex:none;white-space:nowrap}
+@media(max-width:700px){
+  .tools{gap:10px;padding:12px 14px}
+  .tabs,.acts2{flex-wrap:nowrap;overflow-x:auto;width:100%;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin:0 -14px;padding:2px 14px;scroll-padding:0 14px}
+  .tabs::-webkit-scrollbar,.acts2::-webkit-scrollbar{display:none}
+  .tab{flex:none;white-space:nowrap}
+  .tabs,.acts2{-webkit-mask:linear-gradient(90deg,transparent 0,#000 14px,#000 calc(100% - 22px),transparent)}
+}
 .tab{min-height:40px;padding:6px 14px;border-radius:10px;border:1px solid var(--line);background:var(--soft);font:500 14px Rubik}
 .tab[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .tab i{font-style:normal;font:500 12px Inter;opacity:.7;margin-left:6px}
@@ -141,7 +150,7 @@ h3{font-size:22px;margin-bottom:10px}
 .quick{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .quick button{min-height:76px;border-radius:14px;border:1px solid var(--line);background:var(--soft);display:grid;gap:2px;place-content:center;text-align:center;font:600 16px Rubik;transition:transform .15s}
 .quick button:hover{transform:translateY(-2px)}
-.quick button span{font-size:24px}
+.quick button span{display:grid;place-items:center;color:var(--red)}
 .quick button small{font:500 12px Inter;color:var(--mute)}
 .page{padding:20px max(4vw,14px) 60px;display:grid;gap:26px}
 .page .back{justify-self:start}
@@ -421,7 +430,7 @@ async function ensureImages(s, b) {
 }
 function ring(o, n, label) {
   const R = 48, C = 2 * Math.PI * R, off = C * (1 - (n ? o / n : 0));
-  return `<div class="ring"><svg viewBox="0 0 118 118" width="100%" height="100%"><circle class="bgc" cx="59" cy="59" r="${R}"/><circle class="fg" cx="59" cy="59" r="${R}" stroke-dasharray="${C}" stroke-dashoffset="${C}" data-off="${off}"/></svg><b><span><span class="cnt" data-to="${pct(o, n)}">0</span>%<small>${esc(label)}</small></span></b></div>`;
+  return `<div class="ring"><svg viewBox="0 0 118 118" width="100%" height="100%"><circle class="bgc" cx="59" cy="59" r="${R}"/><circle class="fg" cx="59" cy="59" r="${R}" stroke-dasharray="${C}" stroke-dashoffset="${C}" data-off="${off}"${n && o ? '' : ' style="opacity:0"'}/></svg><b><span><span class="cnt" data-to="${pct(o, n)}">0</span>%<small>${esc(label)}</small></span></b></div>`;
 }
 function animateIn(root) {
   requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -440,7 +449,7 @@ function renderEras() {
   const g = DATA.groups.find(x => x.id === S.era);
   $('#series').hidden = !g;
   if (g) $('#series').innerHTML = g.series.map(s => { const t = stats(s); return `<button class="chip ${!isRep(s) && t.n && t.o === t.n ? 'done' : ''}" style="--c:${g.color};--ci:${ink(g.color)}" data-series="${esc(s.id)}" aria-pressed="${S.series === s.id}">${esc(s.name)}${s.year ? ' <span class="pc">' + esc(s.year) + '</span>' : ''}<span class="pc">${isRep(s) ? t.n + ' cartes' : t.o + '/' + t.n}</span></button>`; }).join('');
-  const act = $('#series [aria-pressed=true]'); if (act) act.scrollIntoView({block: 'nearest', inline: 'center'});
+  const act = $('#series [aria-pressed=true]'); if (act) { const sc = $('#series'); sc.scrollLeft = act.offsetLeft - (sc.clientWidth - act.offsetWidth) / 2; }
 }
 
 function cardHTML(s, b, c, i, g, where) {
@@ -491,8 +500,8 @@ async function renderSeries() {
   const rep = isRep(s);
   $('#main').innerHTML = `<div class="view"><section class="band"><div>${logo ? `<img class="logo" alt="" src="${esc(logo)}.webp" onerror="this.remove()">` : ''}<h2 class="ttl">${esc(s.name)}${s._sym ? `<span class="sym"><img alt="Symbole de l'extension" src="${esc(s._sym)}" onerror="this.parentNode.remove()"></span>` : ''}</h2><p>${rep ? `Répertoire · ${t.n} carte${t.n > 1 ? 's' : ''} · ${s.id === 'fausses-cartes' ? 'les contrefaçons que tu as repérées' : 'tes cartes en langue étrangère'}` : `${esc(g.label)}${s.year ? ' · ' + esc(s.year) : ''} · ${t.o} / ${t.n} cartes toutes variantes${s.added ? ' · série ajoutée' : ''}`}</p></div>${rep ? `<div class="ring"><b><span>${t.n}<small>cartes</small></span></b></div>` : ring(t.o, t.n, 'série')}</section>
     <div class="tools">${rep ? '' : `<div class="tabs">${s.blocks.map((x, i) => { const u = stats(s, i); return `<button class="tab" data-block="${i}" aria-pressed="${i === S.block}">${esc(x.label)}<i>${u.o}/${u.n}</i></button>`; }).join('')}</div>
-    <div class="seg">${[['all', 'Toutes'], ['miss', 'Manquantes'], ['own', 'Possédées']].map(([k, l]) => `<button data-filter="${k}" aria-pressed="${S.filter === k}">${l}</button>`).join('')}</div>
-    <button class="ghost" id="copy" type="button">Copier les manquantes</button><button class="ghost" id="pricesBtn" type="button" aria-pressed="${S.prices}">${S.prices ? '€ Masquer les prix' : '€ Voir les prix'}</button>${VIEW ? '' : `<button class="ghost" id="editMode" type="button" aria-pressed="${S.edit}">${S.edit ? '✓ Terminer les modifications' : '✎ Modifier la série'}</button>`}`}${CUSTOM_SERIES.includes(s.id) ? '<button class="addbtn" id="addOpen" type="button">＋ Ajouter une carte</button>' : ''}</div>
+    <div class="acts2"><div class="seg">${[['all', 'Toutes'], ['miss', 'Manquantes'], ['own', 'Possédées']].map(([k, l]) => `<button data-filter="${k}" aria-pressed="${S.filter === k}">${l}</button>`).join('')}</div>
+    <button class="ghost" id="copy" type="button">Copier les manquantes</button><button class="ghost" id="pricesBtn" type="button" aria-pressed="${S.prices}">${S.prices ? '€ Masquer les prix' : '€ Voir les prix'}</button>${VIEW ? '' : `<button class="ghost" id="editMode" type="button" aria-pressed="${S.edit}">${S.edit ? '✓ Terminer les modifications' : '✎ Modifier la série'}</button>`}</div>`}${CUSTOM_SERIES.includes(s.id) ? '<button class="addbtn" id="addOpen" type="button">＋ Ajouter une carte</button>' : ''}</div>
     ${CUSTOM_SERIES.includes(s.id) && S.adding ? addForm(s) : ''}
     ${S.edit && !rep ? `<div class="editbar"><b>Mode édition</b><span>Touche une carte pour changer son numéro, son nom ou son image, ou pour la supprimer.</span><button class="addbtn" type="button" id="editAdd">＋ Ajouter une carte dans « ${esc(b.label)} »</button></div>` : ''}
     ${S.prices && !rep ? `<div class="editbar" style="background:var(--soft);color:var(--ink);border-color:var(--line)" id="blockValue">${blockValueHTML(s, b)}</div>` : ''}
@@ -729,9 +738,12 @@ function ownedCount() { let n = 0, t = 0; for (const g of DATA.groups) { const e
 function snapHist() { if (VIEW || !DATA) return; const h = store.get('hist', {}), d = today(), [o, t] = ownedCount(); const prev = h[d] || {}; h[d] = Object.assign({}, prev, {o, t}); store.set('hist', h); }
 
 /* ---------- pages : valeur, souhaits, statistiques, partage ---------- */
+const svgI = d => `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICO = {eur: svgI('<path d="M18 7a7 7 0 1 0 0 10"/><path d="M4 10h10M4 14h10"/>'), star: svgI('<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>'),
+  chart: svgI('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'), link: svgI('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>')};
 const PAGES = {valeur: 'Valeur', souhaits: 'Liste de souhaits', stats: 'Statistiques', partager: 'Partager'};
 function openPage(p) { S.page = p; S.q = ''; $('#q').value = ''; S.edit = false; try { if (!VIEW) history.replaceState(null, '', '#' + p); } catch (e) {} render(); scrollTo({top: 0, behavior: 'smooth'}); }
-function quickNav() { return `<div class="quick">${[['valeur', '€', 'Valeur', 'prix Cardmarket'], ['souhaits', '★', 'Souhaits', wishList().length + ' carte(s)'], ['stats', '📊', 'Statistiques', 'ta progression'], ...(VIEW ? [] : [['partager', '🔗', 'Partager', 'lien en lecture seule']])].map(([k, i, l, sm]) => `<button type="button" data-page="${k}"><span>${i}</span>${l}<small>${esc(sm)}</small></button>`).join('')}</div>`; }
+function quickNav() { return `<div class="quick">${[['valeur', ICO.eur, 'Valeur', 'prix Cardmarket'], ['souhaits', ICO.star, 'Souhaits', (n => n + (n > 1 ? ' cartes' : ' carte'))(wishList().length)], ['stats', ICO.chart, 'Statistiques', 'ta progression'], ...(VIEW ? [] : [['partager', ICO.link, 'Partager', 'lien en lecture seule']])].map(([k, i, l, sm]) => `<button type="button" data-page="${k}"><span>${i}</span>${l}<small>${esc(sm)}</small></button>`).join('')}</div>`; }
 function renderPage() {
   document.documentElement.style.setProperty('--era', '#e3350d');
   const p = S.page, head = `<button class="ghost back" type="button" data-era="home">← Accueil</button><h2 style="font-size:clamp(28px,4vw,40px);margin:0">${esc(PAGES[p])}</h2>`;
