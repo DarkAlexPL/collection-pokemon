@@ -149,6 +149,8 @@ h3{font-size:22px;margin-bottom:10px}
 .ckfold .cktg::after{content:"Afficher ▾"}
 .ckfold[open] .cktg::after{content:"Masquer ▴"}
 .ckfold[open]>summary{margin-bottom:12px}
+.ckfold>summary h3{flex:1;min-width:0}.ckfold .ckn,.ckfold .cktg{white-space:nowrap;flex:none}.ckfold .cktg{margin-left:0}
+@media(max-width:480px){.ckfold>summary{gap:8px;padding:12px 14px}.ckfold>summary h3{font-size:16px}.ckfold .cktg::after{content:"▾";font-size:18px}.ckfold[open] .cktg::after{content:"▴"}}
 .ck button{margin-top:10px;min-height:40px;padding:6px 14px;border-radius:10px;border:0;background:var(--red);color:#fff;font-weight:600}
 .save{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .wish{position:absolute;bottom:44px;right:6px;width:32px;height:32px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;display:grid;place-items:center;font-size:17px;line-height:1;z-index:4;opacity:0;transition:opacity .2s,transform .2s}
