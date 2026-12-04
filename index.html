@@ -84,7 +84,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-of
 @keyframes rise{from{opacity:0;transform:translateY(14px) scale(.96)}}
 .card{position:relative;display:block;width:100%;aspect-ratio:63/88;border-radius:4.5%/3.2%;border:0;padding:0;background:transparent;text-align:left;perspective:600px}
 .face{position:absolute;inset:0;border-radius:inherit;overflow:hidden;box-shadow:0 8px 18px -10px rgba(0,0,0,.6);transition:filter .45s,transform .25s;background:linear-gradient(160deg,var(--c) 0%,color-mix(in srgb,var(--c) 55%,#000) 100%)}
-.card:hover .face{transform:translateY(-4px) rotateX(5deg)}
+@media (hover:hover) and (pointer:fine){.card:hover .face{transform:translateY(-4px) rotateX(5deg)}}
 .face img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .4s}
 .face img.ok{opacity:1}
 .drawn{position:absolute;inset:7px;border-radius:6px;background:light-dark(#fffdf7,#23232b);color:light-dark(#1a1a1a,#eee);display:flex;flex-direction:column;padding:8px}
@@ -208,9 +208,10 @@ h3{font-size:22px;margin-bottom:10px}
 @keyframes blink{50%{opacity:.3}}
 .note{margin:0 max(4vw,14px) 20px;font-size:13px;color:var(--mute)}
 .empty{grid-column:1/-1;text-align:center;color:var(--mute);padding:50px 0}
-.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,160%);background:var(--ink);color:var(--bg);padding:10px 12px 10px 18px;border-radius:14px;display:flex;gap:12px;align-items:center;transition:transform .35s cubic-bezier(.2,1.3,.4,1);z-index:30;max-width:calc(100vw - 24px)}
-.toast.on{transform:translate(-50%,0)}
-.toast button{border:0;background:var(--red);color:#fff;border-radius:9px;min-height:36px;padding:4px 12px;font-weight:600}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,calc(100% + 40px + env(safe-area-inset-bottom)));opacity:0;visibility:hidden;pointer-events:none;background:var(--ink);color:var(--bg);padding:10px 12px 10px 18px;border-radius:14px;display:flex;gap:12px;align-items:center;transition:transform .35s cubic-bezier(.2,1.3,.4,1),opacity .25s,visibility 0s linear .35s;z-index:30;max-width:calc(100vw - 24px)}
+.toast.on{transform:translate(-50%,0);opacity:1;visibility:visible;pointer-events:auto;transition:transform .35s cubic-bezier(.2,1.3,.4,1),opacity .2s,visibility 0s}
+.toast #tmsg{flex:1 1 auto;min-width:0}
+.toast button{flex:none;white-space:nowrap;border:0;background:var(--red);color:#fff;border-radius:9px;min-height:36px;padding:4px 12px;font-weight:600}
 .view{animation:fade .35s both}
 @keyframes fade{from{opacity:0;transform:translateY(8px)}}
 .confetti{position:fixed;top:-12px;width:9px;height:14px;z-index:40;pointer-events:none;animation:fall 1.8s ease-in forwards}
@@ -227,10 +228,11 @@ button:active{transform:scale(.96)}
 .slot{animation:none;opacity:0;transform:translateY(18px) scale(.95)}
 .slot.in{animation:rise .5s both cubic-bezier(.2,.8,.2,1);animation-delay:calc(var(--d,0)*35ms)}
 @keyframes rise{from{opacity:0;transform:translateY(18px) scale(.95)}to{opacity:1;transform:none}}
-.card{transform-style:preserve-3d}
+.card{transform-style:flat}
+.stamp{transform:translateZ(60px)}
 .card .face{transform:perspective(700px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:filter .45s,transform .35s cubic-bezier(.2,.8,.2,1)}
 .card.tilt .face{transition:filter .45s,transform .06s linear}
-.card:hover .face{transform:perspective(700px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) translateY(-4px) scale(1.03)}
+@media (hover:hover) and (pointer:fine){.card:hover .face{transform:perspective(700px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) translateY(-4px) scale(1.03)}}
 .glare{position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .3s;background:radial-gradient(circle at var(--gx,50%) var(--gy,50%),rgba(255,255,255,.55),rgba(255,255,255,0) 45%);mix-blend-mode:soft-light;z-index:2}
 .card.tilt .glare{opacity:1}
 .v-holo.tilt .glare,.v-reverse.tilt .glare{background:radial-gradient(circle at var(--gx,50%) var(--gy,50%),rgba(255,255,255,.7),rgba(255,120,220,.25) 30%,rgba(80,220,255,.15) 50%,transparent 65%);mix-blend-mode:overlay}
@@ -290,7 +292,7 @@ button:focus-visible,input:focus-visible{outline-color:var(--yel)}
 .band{border-radius:0 0 26px 26px;box-shadow:inset 0 -6px 0 #0002}
 .band h2{font-weight:700}
 .card .face{transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s,filter .3s}
-.card:hover .face{transform:translateY(-6px) scale(1.06) rotateX(6deg) rotateZ(-1deg);box-shadow:0 18px 30px #0004,0 0 0 3px var(--yel)}
+@media (hover:hover) and (pointer:fine){.card:hover .face{transform:translateY(-6px) scale(1.06) rotateX(6deg) rotateZ(-1deg);box-shadow:0 18px 30px #0004,0 0 0 3px var(--yel)}}
 .card:active .face{transform:scale(.97)}
 .row{transition:transform .2s,background .2s}.row:hover{transform:translateX(4px)}
 .bar i{transition:width .9s cubic-bezier(.2,.8,.2,1)}
@@ -997,6 +999,7 @@ new MutationObserver(() => document.querySelectorAll('.slot:not(.in):not(.obs)')
   .observe(document.getElementById('main'), {childList: true, subtree: true});
 if (matchMedia('(hover: hover) and (pointer: fine)').matches && !reduce) {
   document.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse') return;
     const c = e.target.closest && e.target.closest('.card'); document.querySelectorAll('.card.tilt').forEach(x => { if (x !== c) { x.classList.remove('tilt'); x.style.removeProperty('--rx'); x.style.removeProperty('--ry'); } });
     if (!c) return; const r = c.getBoundingClientRect(), px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
     c.classList.add('tilt'); c.style.setProperty('--ry', ((px - .5) * 18).toFixed(2) + 'deg'); c.style.setProperty('--rx', ((.5 - py) * 18).toFixed(2) + 'deg');
