@@ -242,6 +242,7 @@ button:active{transform:scale(.96)}
 @keyframes reveal{from{opacity:0;transform:perspective(600px) rotateY(-70deg) scale(.9)}to{opacity:1;transform:none}}
 .band h2.ttl{display:flex;align-items:center;gap:.4em;flex-wrap:wrap}
 .sym{flex:none;position:relative;display:inline-block;box-sizing:border-box;width:1.2em;height:1.2em;min-width:40px;min-height:40px;padding:.14em;border-radius:.24em;background:#fff;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,.25);animation:spin .7s .25s both cubic-bezier(.2,1.4,.4,1)}
+.symtxt{width:auto;padding:.1em .35em;display:inline-grid;place-items:center;color:#111;font:700 .42em/1 Inter,system-ui,sans-serif;letter-spacing:.02em;border:2px solid #111}
 .sym img{position:absolute;inset:14%;width:72%;height:72%;object-fit:contain;margin:0;animation:none}
 @keyframes spin{from{opacity:0;transform:scale(.3) rotate(-120deg)}}
 .band h2{animation:up .55s .05s both cubic-bezier(.2,.8,.2,1)}
@@ -455,7 +456,7 @@ const SYM_OVERRIDE = {
   'me-30-ans-2026': PPI + '4/43/Symbole_30e_Anniversaire_JCC.png',
   'me-regne-delta-2026': PPI + '5/5f/Symbole_M%C3%A9ga-%C3%89volution_R%C3%A8gne_Delta_JCC.png',
   'cartes-promo': PPI + '2/2a/Symbole_Promo_JCC.png',
-  'sv2a-151-jap-2023': PPI + '7/78/Symbole_%C3%89carlate_et_Violet_151_JCC.png',
+  'sv2a-151-jap-2023': 'txt:sv2a',
   'wizards-set-de-base-1999': '', 'cartes-jumbo': '', 'cartes-mcdonald-s': ''
 };
 async function ensureSymbol(s) {
@@ -530,8 +531,7 @@ function renderHome() {
     ${near.length ? `<section><h3>Les plus avancées</h3><div class="rows">${near.slice(0, 6).map(([p, g, s, t]) => `<button class="row" data-go="${esc(s.id)}" style="--c:${g.color}"><span>${esc(s.name)}</span><div class="bar"><i data-w="${p * 100}%"></i></div><b>${pct(t.o, t.n)}%</b></button>`).join('')}</div></section>` : ''}
     <section id="syncSec" class="noview"><h3>Synchronisation</h3><div class="sync" id="syncBox"></div></section>
     <section class="noview"><h3>Sauvegarde</h3><div class="save"><button class="ghost" id="export" type="button">Exporter ma collection</button><button class="ghost" id="import" type="button">Importer une sauvegarde</button><span class="pc" style="color:var(--mute);font-size:14px">Ta collection est enregistrée dans ce navigateur. Exporte-la de temps en temps pour la garder ou la passer sur un autre appareil.</span></div></section>
-    <section class="noview"><details class="ckfold" id="ckFold"${store.get('showChecks', false) ? ' open' : ''}><summary><h3>Vérification du tableur</h3><span class="ckn">${(DATA.checks || []).length} modif${(DATA.checks || []).length > 1 ? 's' : ''}</span><span class="cktg" aria-hidden="true"></span></summary><div class="checks">${(DATA.checks || []).map((k, i) => `<div class="ck" style="--t:${col[k.type] || '#777'};--k:${i}"><em>${esc(k.type)}</em><strong>${esc(k.serie)}</strong><p>${esc(k.texte)}</p></div>`).join('')}</div></details></section></div>`;
-  $('#ckFold').addEventListener('toggle', e => store.set('showChecks', e.target.open));
+</div>`;
   animateIn($('#main'));
   renderSync();
   checkNewSets();
@@ -545,11 +545,11 @@ async function renderSeries() {
   const list = b.cards.filter(c => isRep(s) || S.filter === 'all' || (S.filter === 'own') === owned(s, b, c));
   const logo = (s.tx || []).map(id => imgs[id] && imgs[id].logo).find(Boolean);
   const rep = isRep(s);
-  $('#main').innerHTML = `<div class="view"><section class="band"><div>${logo ? `<img class="logo" alt="" src="${esc(logo)}.webp" onerror="this.remove()">` : ''}<h2 class="ttl">${esc(s.name)}${s._sym ? `<span class="sym"><img alt="Symbole de l'extension" src="${esc(s._sym)}" onerror="this.parentNode.remove()"></span>` : ''}</h2><p>${rep ? `Répertoire · ${t.n} carte${t.n > 1 ? 's' : ''} · ${s.id === 'fausses-cartes' ? 'les contrefaçons que tu as repérées' : 'tes cartes en langue étrangère'}` : `${esc(g.label)}${s.year ? ' · ' + esc(s.year) : ''} · ${t.o} / ${t.n} cartes toutes variantes${s.added ? ' · série ajoutée' : ''}`}</p></div>${rep ? `<div class="ring"><b><span>${t.n}<small>cartes</small></span></b></div>` : ring(t.o, t.n, 'série')}</section>
+  $('#main').innerHTML = `<div class="view"><section class="band"><div>${logo ? `<img class="logo" alt="" src="${esc(logo)}.webp" onerror="this.remove()">` : ''}<h2 class="ttl">${esc(s.name)}${s._sym ? (s._sym.startsWith('txt:') ? `<span class="sym symtxt" title="Code de l'extension imprimé sur les cartes">${esc(s._sym.slice(4))}</span>` : `<span class="sym"><img alt="Symbole de l'extension" src="${esc(s._sym)}" onerror="this.parentNode.remove()"></span>`) : ''}</h2><p>${rep ? `Répertoire · ${t.n} carte${t.n > 1 ? 's' : ''} · ${s.id === 'fausses-cartes' ? 'les contrefaçons que tu as repérées' : 'tes cartes en langue étrangère'}` : `${esc(g.label)}${s.year ? ' · ' + esc(s.year) : ''} · ${t.o} / ${t.n} cartes toutes variantes${s.added ? ' · série ajoutée' : ''}`}</p></div>${rep ? `<div class="ring"><b><span>${t.n}<small>cartes</small></span></b></div>` : ring(t.o, t.n, 'série')}</section>
     <div class="tools">${rep ? '' : `<div class="tabs">${s.blocks.map((x, i) => { const u = stats(s, i); return `<button class="tab" data-block="${i}" aria-pressed="${i === S.block}">${esc(x.label)}<i>${u.o}/${u.n}</i></button>`; }).join('')}</div>
     <div class="acts2"><div class="seg">${[['all', 'Toutes'], ['miss', 'Manquantes'], ['own', 'Possédées']].map(([k, l]) => `<button data-filter="${k}" aria-pressed="${S.filter === k}">${l}</button>`).join('')}</div>
     <button class="ghost" id="copy" type="button">Copier les manquantes</button><button class="ghost" id="pricesBtn" type="button" aria-pressed="${S.prices}">${S.prices ? '€ Masquer les prix' : '€ Voir les prix'}</button>${VIEW ? '' : `<button class="ghost" id="editMode" type="button" aria-pressed="${S.edit}">${S.edit ? '✓ Terminer les modifications' : '✎ Modifier la série'}</button>`}</div>`}${CUSTOM_SERIES.includes(s.id) ? '<button class="addbtn" id="addOpen" type="button">＋ Ajouter une carte</button>' : ''}</div>
-    ${CUSTOM_SERIES.includes(s.id) && S.adding ? addForm(s) : ''}
+    ${CUSTOM_SERIES.includes(s.id) && S.adding ? addForm(s, S.editCustom ? store.get('custom', []).find(x => x.id === S.editCustom) : null) : ''}
     ${S.edit && !rep ? `<div class="editbar"><b>Mode édition</b><span>Touche une carte pour changer son numéro, son nom ou son image, ou pour la supprimer.</span><button class="addbtn" type="button" id="editAdd">＋ Ajouter une carte dans « ${esc(b.label)} »</button></div>` : ''}
     ${S.prices && !rep ? `<div class="editbar" style="background:var(--soft);color:var(--ink);border-color:var(--line)" id="blockValue">${blockValueHTML(s, b)}</div>` : ''}
     <div class="grid ${S.edit && !rep ? 'editing' : ''}" id="grid">${list.length ? list.map((c, i) => cardHTML(s, b, c, i, g)).join('') : `<p class="empty">${S.filter === 'miss' ? 'Variante complète, bravo !' : 'Aucune carte ici pour l’instant.'}</p>`}</div></div>`;
@@ -953,25 +953,31 @@ function injectCustom() {
   DATA.groups.forEach(g => g.series.forEach(s => s.blocks.forEach(b => { b.cards = b.cards.filter(c => !(typeof c[4] === 'string' && c[4].startsWith('c:'))); })));
   store.get('custom', []).forEach(x => {
     const [, s] = findSeries(x.s); if (!s) return; const b = s.blocks[x.b] || s.blocks[0];
-    b.cards.push([String(x.num || '—'), String(x.name), 1, [x.col, x.rar, x.lang].filter(Boolean).join(' · '), 'c:' + x.id]);
+    const c = [String(x.num || '—'), String(x.name), 1, [x.col, x.rar, x.lang].filter(Boolean).join(' · '), 'c:' + x.id]; b.cards.push(c);
+    if (x.img && /^https:\/\//.test(x.img)) { s.ix = s.ix || {}; s.ix[key(b, c)] = x.img; }
   });
 }
-function addForm(s) {
-  const lang = s.id === 'cartes-etrangeres';
-  return `<form class="addbox" id="addCard" data-s="${esc(s.id)}"><h4>Ajouter une carte ${lang ? 'étrangère' : 'fausse'}</h4>
-    <div class="f"><label>Nom de la carte *<input name="name" required maxlength="80" placeholder="ex. Pikachu"></label>
-    <label>Numéro<input name="num" maxlength="20" placeholder="ex. 25/102"></label>
-    <label>Série / collection<input name="col" maxlength="60" placeholder="ex. EV 151"></label>
-    <label>Rareté<input name="rar" maxlength="30" placeholder="ex. Holo, C, V MAX"></label>
-    <label>Langue<select name="lang">${(lang ? LANGS.filter(l => l !== 'Française') : LANGS).map(l => `<option${(!lang && l === 'Française') ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label></div>
-    <div class="acts"><button class="go" type="submit">Ajouter à ma collection</button><button class="ghost" type="button" id="addCancel">Annuler</button></div></form>`;
+function addForm(s, x) {
+  const lang = s.id === 'cartes-etrangeres', v = k => esc((x && x[k]) || '');
+  const langSel = x ? x.lang : (lang ? '' : 'Française');
+  return `<form class="addbox" id="addCard" data-s="${esc(s.id)}"${x ? ` data-edit="${esc(x.id)}"` : ''}><h4>${x ? 'Modifier la carte' : 'Ajouter une carte ' + (lang ? 'étrangère' : 'fausse')}</h4>
+    <div class="f"><label>Nom de la carte *<input name="name" required maxlength="80" placeholder="ex. Pikachu" value="${v('name')}"></label>
+    <label>Numéro<input name="num" maxlength="20" placeholder="ex. 25/102" value="${v('num')}"></label>
+    <label>Série / collection<input name="col" maxlength="60" placeholder="ex. EV 151" value="${v('col')}"></label>
+    <label>Rareté<input name="rar" maxlength="30" placeholder="ex. Holo, C, V MAX" value="${v('rar')}"></label>
+    <label>Langue<select name="lang">${(lang ? LANGS.filter(l => l !== 'Française') : LANGS).map(l => `<option${l === langSel ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label></div>
+    <label style="display:grid;gap:4px;font-size:13px;color:var(--mute)">Lien de l'image (facultatif)<input name="img" type="url" maxlength="500" value="${v('img')}" placeholder="https://… (clic droit sur une photo > Copier l'adresse de l'image)" style="height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px;font-size:16px"></label>
+    <div class="acts"><button class="go" type="submit">${x ? 'Enregistrer' : 'Ajouter à ma collection'}</button><button class="ghost" type="button" id="addCancel">Annuler</button></div></form>`;
 }
 document.addEventListener('submit', e => {
   if (e.target.id !== 'addCard') return; e.preventDefault();
   const f = new FormData(e.target), name = String(f.get('name') || '').trim(); if (!name) return;
-  const x = {id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), s: e.target.dataset.s, b: 0, name,
-    num: String(f.get('num') || '').trim(), col: String(f.get('col') || '').trim(), rar: String(f.get('rar') || '').trim(), lang: String(f.get('lang') || '').trim()};
-  const list = store.get('custom', []); list.push(x); store.set('custom', list); markDirty();
+  const img = String(f.get('img') || '').trim(); if (img && !/^https:\/\/\S+$/.test(img)) { toast('Le lien de l’image doit commencer par https://'); return; }
+  const fields = {name, num: String(f.get('num') || '').trim(), col: String(f.get('col') || '').trim(), rar: String(f.get('rar') || '').trim(), lang: String(f.get('lang') || '').trim(), img};
+  const list = store.get('custom', []), eid = e.target.dataset.edit;
+  if (eid) { const x = list.find(c => c.id === eid); if (x) Object.assign(x, fields); store.set('custom', list); markDirty(); rebuild(); S.adding = false; S.editCustom = null; render(); toast(`${name} modifiée`); return; }
+  const x = Object.assign({id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), s: e.target.dataset.s, b: 0}, fields);
+  list.push(x); store.set('custom', list); markDirty();
   rebuild(); S.adding = false; S.filter = 'all'; render(); burstLast(); toast(`${name} ajoutée`);
 });
 function burstLast() { const cards = document.querySelectorAll('#grid .card'); const el = cards[cards.length - 1]; if (el) { el.scrollIntoView({block: 'center', behavior: 'smooth'}); el.classList.add('pop'); burst(el); } }
@@ -1066,8 +1072,8 @@ document.addEventListener('click', e => {
   if (t.dataset.filter) { S.filter = t.dataset.filter; return render(); }
   if (t.dataset.zoom) return lightbox(t.dataset.zoom, t.dataset.name);
   if (t.dataset.del) return removeCustom(t.dataset.del);
-  if (t.id === 'addOpen') { S.adding = !S.adding; render(); const i = document.querySelector('#addCard input'); if (i) i.focus(); return; }
-  if (t.id === 'addCancel') { S.adding = false; return render(); }
+  if (t.id === 'addOpen') { S.editCustom = null; S.adding = !S.adding; render(); const i = document.querySelector('#addCard input'); if (i) i.focus(); return; }
+  if (t.id === 'addCancel') { S.adding = false; S.editCustom = null; return render(); }
   if (t.dataset.add) return addSet(t.dataset.add);
   if (t.dataset.ignore) { const ig = store.get('ignored', []); ig.push(t.dataset.ignore); store.set('ignored', ig); t.closest('.ck').remove(); return; }
   if (t.dataset.wish) { const [, ws] = findSeries(t.dataset.s), wb = ws.blocks[+t.dataset.b], wc = wb.cards[+t.dataset.c]; const on = toggleWish(ws, wb, wc);
@@ -1080,7 +1086,7 @@ document.addEventListener('click', e => {
   if (t.id === 'shareCopy') { const v = $('#shareUrl').value; navigator.clipboard.writeText(v).then(() => toast('Lien copié'), () => toast('Copie impossible ici')); return; }
   if (t.id === 'shareNative') { navigator.share && navigator.share({title: 'Ma collection Pokémon', url: $('#shareUrl').value}).catch(() => {}); return; }
   if (t.id === 'shareStop') return stopShare();
-  if (t.classList.contains('card')) { if (VIEW) return; if (t.classList.contains('rep')) return; if (S.edit && !S.q) return openEditor(t.dataset.s, +t.dataset.b, +t.dataset.c); return toggle(t); }
+  if (t.classList.contains('card')) { if (VIEW) return; if (t.classList.contains('rep')) { const [, rs] = findSeries(t.dataset.s), rc = rs && rs.blocks[+t.dataset.b].cards[+t.dataset.c]; if (!rc) return; if (typeof rc[4] === 'string' && rc[4].startsWith('c:')) { S.editCustom = rc[4].slice(2); S.adding = true; render(); const fm = $('#addCard'); if (fm) { fm.scrollIntoView({block: 'center', behavior: 'smooth'}); } return; } return openEditor(t.dataset.s, +t.dataset.b, +t.dataset.c); } if (S.edit && !S.q) return openEditor(t.dataset.s, +t.dataset.b, +t.dataset.c); return toggle(t); }
   if (t.id === 'editMode') { S.edit = !S.edit; S.filter = 'all'; render(); if (S.edit) toast('Mode édition : tes cartes ne se cochent plus tant qu’il est actif'); return; }
   if (t.id === 'editAdd') return openEditor(S.series, S.block, -1);
   if (t.id === 'tundo' && undo) { const u = undo; undo = null; $('#toast').classList.remove('on'); return u(); }
